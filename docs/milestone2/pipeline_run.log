@@ -1,0 +1,15 @@
+model-1  | 2026-10-15T03:09:25.775329132Z {"event": "run_start", "device": "cpu", "model": "vit_small_patch16_224.augreg_in21k_ft_in1k", "dataset_version": "c1448d92e744", "train_batches": 4, "run_dir": "/data/runs/vit_small_patch16_224.augreg_in21k_ft_in1k_20261015-030925"}
+model-1  | 2026-10-15T03:09:35.737996970Z {"event": "epoch", "epoch": 1, "train_loss": 5.076768636703491, "val_loss": 5.022978901863098, "val_mean_per_class_acc": 0.010416666977107525, "val_acc": 0.015625, "img_per_sec": 8.152534547572532}
+model-1  | 2026-10-15T03:09:35.738063095Z {"event": "run_end", "best_val_mean_per_class_acc": 0.010416666977107525, "run_dir": "/data/runs/vit_small_patch16_224.augreg_in21k_ft_in1k_20261015-030925"}
+data-pipeline-1  | 2026-10-15T03:08:05.056167720Z 2026-10-15 03:08:05,055 INFO aeroid.data: verifying MD5 of /data/archive/fgvc-aircraft-2013b.tar.gz
+data-pipeline-1  | 2026-10-15T03:08:12.482849334Z 2026-10-15 03:08:12,481 INFO aeroid.data: checksum OK: d4acdd33327262359767eeaa97a4f732
+data-pipeline-1  | 2026-10-15T03:08:12.563337167Z 2026-10-15 03:08:12,562 INFO aeroid.data: found 10000 images already extracted under /data/raw/fgvc-aircraft-2013b/data/images
+data-pipeline-1  | 2026-10-15T03:08:12.568180042Z 2026-10-15 03:08:12,567 INFO aeroid.data: wrote /data/raw/INGEST.json
+data-pipeline-1  | 2026-10-15T03:08:14.482404168Z 2026-10-15 03:08:14,481 INFO aeroid.data: annotations OK: 10000 images, 100 variants, 70 families, 30 manufacturers
+data-pipeline-1  | 2026-10-15T03:08:14.570565168Z 2026-10-15 03:08:14,570 INFO aeroid.data: processing 10000 images with 4 workers -> /data/processed/fgvc-aircraft-2013b/data/images
+data-pipeline-1  | 2026-10-15T03:08:26.867132757Z 2026-10-15 03:08:26,866 INFO aeroid.data:   2000 / 10000 images
+data-pipeline-1  | 2026-10-15T03:08:39.332125472Z 2026-10-15 03:08:39,331 INFO aeroid.data:   4000 / 10000 images
+data-pipeline-1  | 2026-10-15T03:08:52.169650172Z 2026-10-15 03:08:52,169 INFO aeroid.data:   6000 / 10000 images
+data-pipeline-1  | 2026-10-15T03:09:05.066780636Z 2026-10-15 03:09:05,066 INFO aeroid.data:   8000 / 10000 images
+data-pipeline-1  | 2026-10-15T03:09:17.329238461Z 2026-10-15 03:09:17,328 INFO aeroid.data:   10000 / 10000 images
+data-pipeline-1  | 2026-10-15T03:09:17.437967628Z 2026-10-15 03:09:17,437 INFO aeroid.data: wrote manifest.csv and DATASET_VERSION.json (dataset version c1448d92e744)

@@ -1,0 +1,45 @@
+# AeroID end-to-end pipeline. From the repository root:
+#   docker compose up --build            # ingest -> preprocess -> smoke-train
+#   EPOCHS=30 LIMIT=0 docker compose up model   # full baseline training run
+#   docker compose --profile app up app  # application container (skeleton)
+# The host ./data directory is mounted at /data in every container, so raw,
+# processed and run artifacts persist on the host and are never baked into images.
+name: aeroid
+
+services:
+  data-pipeline:
+    build: ./src/data_pipeline
+    image: aeroid/data-pipeline
+    volumes:
+      - ./data:/data
+    command: ["run", "--workers", "${PIPELINE_WORKERS:-4}"]
+
+  model:
+    build: ./src/model
+    image: aeroid/model
+    depends_on:
+      data-pipeline:
+        condition: service_completed_successfully
+    volumes:
+      - ./data:/data
+      - hf-cache:/root/.cache/huggingface   # pretrained weights, downloaded once
+    shm_size: 1gb                           # DataLoader workers share tensors via /dev/shm
+    command:
+      - "--epochs"
+      - "${EPOCHS:-1}"
+      - "--limit"
+      - "${LIMIT:-64}"
+      - "--batch-size"
+      - "${BATCH_SIZE:-16}"
+      - "--workers"
+      - "${TRAIN_WORKERS:-2}"
+
+  app:
+    profiles: [app]
+    build: ./src/app
+    image: aeroid/app
+    volumes:
+      - ./data:/data
+
+volumes:
+  hf-cache:

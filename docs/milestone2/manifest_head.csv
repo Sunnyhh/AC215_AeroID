@@ -1,0 +1,11 @@
+image_id,split,variant,family,manufacturer,xmin,ymin,xmax,ymax,raw_width,raw_height,width,height
+0034309,val,DC-8,DC-8,Douglas Aircraft Company,1,35,895,672,900,687,432,320
+0034958,val,737-200,Boeing 737,Boeing,1,181,845,560,971,740,432,320
+0037511,val,DC-9-30,DC-9,McDonnell Douglas,59,218,902,574,971,740,432,320
+0037512,test,737-200,Boeing 737,Boeing,89,223,858,519,971,740,432,320
+0038598,train,MD-11,MD-11,McDonnell Douglas,117,2,969,724,971,740,432,320
+0038626,val,DC-9-30,DC-9,McDonnell Douglas,104,240,918,553,971,740,432,320
+0038671,train,Boeing 717,Boeing 717,Boeing,1,113,743,526,971,740,432,320
+0041419,val,Gulfstream IV,Gulfstream,Gulfstream Aerospace,0,64,968,729,971,740,432,320
+0043750,val,C-47,C-47,Douglas Aircraft Company,0,101,879,706,971,740,432,320
+0043890,test,DC-10,DC-10,McDonnell Douglas,2,50,968,725,971,740,432,320

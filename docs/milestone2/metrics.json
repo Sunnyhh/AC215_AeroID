@@ -1,0 +1,15 @@
+{
+  "best_val_mean_per_class_acc": 0.010416666977107525,
+  "dataset_version": "c1448d92e744",
+  "history": [
+    {
+      "event": "epoch",
+      "epoch": 1,
+      "train_loss": 5.076768636703491,
+      "val_loss": 5.022978901863098,
+      "val_mean_per_class_acc": 0.010416666977107525,
+      "val_acc": 0.015625,
+      "img_per_sec": 8.152534547572532
+    }
+  ]
+}

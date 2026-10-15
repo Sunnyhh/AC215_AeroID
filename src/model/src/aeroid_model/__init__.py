@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from aeroid-model!")
+"""AeroID model package: baseline ViT fine-tuning on FGVC-Aircraft."""

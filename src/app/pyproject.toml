@@ -1,7 +1,7 @@
 [project]
 name = "aeroid-app"
 version = "0.1.0"
-description = "Add your description here"
+description = "AeroID application: API and UI skeleton for aircraft identification"
 authors = [
     { name = "Sunny Lee", email = "61923946+Sunnyhh@users.noreply.github.com" }
 ]

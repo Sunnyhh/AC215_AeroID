@@ -2,6 +2,11 @@
 > **Harvard AC 215**: Tool-Augmented Aircraft Identification  
 > **Team #100**: Allen Xu, Jeff Dai, Saurabh Saugar, Sunny Li
 
+AeroID identifies aircraft variants (for example *Boeing 737-800* vs *737-900*) from photographs. The
+Milestone 2 pipeline ingests the FGVC-Aircraft dataset, preprocesses and versions it, and fine-tunes a
+pretrained Vision Transformer as the baseline model. Every stage runs in its own Docker container and the
+whole pipeline runs with a single command.
+
 ## Setup
 
 All work for the current milestone happens on the `milestone2` branch. Leave `main` untouched until the milestone is submitted.
@@ -9,8 +14,13 @@ All work for the current milestone happens on the `milestone2` branch. Leave `ma
 ### 1. Prerequisites
 
 - Git
-- [uv](https://docs.astral.sh/uv/) 0.12 or newer (`curl -LsSf https://astral.sh/uv/install.sh | sh`, or `brew install uv`)
+- [Docker Desktop](https://docs.docker.com/get-docker/) (or Docker Engine with the Compose plugin on a VM)
+- [uv](https://docs.astral.sh/uv/) 0.12 or newer, only if you want to run code outside Docker
+  (`curl -LsSf https://astral.sh/uv/install.sh | sh`, or `brew install uv`)
 - Python 3.11 (uv installs it automatically if missing)
+
+Check `uv --version`. If you have Anaconda, its own older `uv` may shadow the new one; put
+`~/.local/bin` (or Homebrew's bin) before `anaconda3/bin` in your `PATH`.
 
 ### 2. Clone and switch branch
 
@@ -20,9 +30,40 @@ cd aeroid
 git switch milestone2
 ```
 
-### 3. Install dependencies
+### 3. Get the FGVC-Aircraft archive
 
-Each container under `src/` is its own uv project with its own `pyproject.toml`, `uv.lock`, and `.venv`. Install the one you are working on, for example the model container:
+The dataset (2.75 GB) is not stored in git. Put the archive `fgvc-aircraft-2013b.tar.gz` at
+`data/archive/fgvc-aircraft-2013b.tar.gz`, either:
+
+- **From our GCS bucket (team members):** (not yet available)
+
+- **From the source:** the [FGVC-Aircraft page](https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft/):
+
+  ```bash
+  mkdir -p data/archive
+  curl -L -o data/archive/fgvc-aircraft-2013b.tar.gz \
+    https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft-2013b.tar.gz
+  ```
+
+  (or let the pipeline download it: `docker compose run --rm data-pipeline run --download`).
+
+The ingest stage verifies the archive's MD5 (`d4acdd33327262359767eeaa97a4f732`) and extracts it to
+`data/raw/`. You do not need to extract it by hand. The whole `data/` directory is gitignored.
+
+The dataset is licensed for non-commercial research only. Do not redistribute the images or display them in the application.
+
+### 4. Run the pipeline
+
+```bash
+make run          # or: docker compose up --build
+```
+
+See [Running the Pipeline](#running-the-pipeline) for what this does and how to customise it.
+
+### 5. Python environments (optional, for notebooks and local development)
+
+Each container under `src/` is its own uv project with its own `pyproject.toml`, `uv.lock`, and `.venv`.
+Install the one you are working on, for example the model container:
 
 ```bash
 cd src/model
@@ -30,34 +71,11 @@ uv sync --locked
 cd ../..
 ```
 
-Run package entry points with `uv run` from inside that container's directory, e.g. `uv run python -m aeroid_model.<module>`.
+Run package entry points with `uv run` from inside that container's directory, e.g.
+`uv run aeroid-model --help` or `uv run aeroid-data-pipeline --help`.
 
-### 4. Download the FGVC-Aircraft dataset
-
-The dataset (about 2.75 GB) is not stored in git. You need the `fgvc-aircraft-2013b.tar.gz` archive, which you can get either way:
-
-- **From Sunny (fastest):** the archive is shared in the team WhatsApp group. Save it to `~/Downloads/`.
-- **From the source:** download it from the [FGVC-Aircraft page](https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft/):
-
-  ```bash
-  curl -L -o ~/Downloads/fgvc-aircraft-2013b.tar.gz \
-    https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft/archives/fgvc-aircraft-2013b.tar.gz
-  ```
-
-Either way, extract it into `data/raw/` at the repository root:
-
-```bash
-mkdir -p data/raw
-tar -xzf ~/Downloads/fgvc-aircraft-2013b.tar.gz -C data/raw
-```
-
-After extraction, `data/raw/fgvc-aircraft-2013b/data/images/` should contain 10,000 JPEGs. The whole `data/` directory is gitignored; generated files also go there.
-
-The dataset is licensed for non-commercial research only. Do not redistribute the images or display them in the application.
-
-### 5. Verify with the exploration notebook
-
-Open `notebooks/01_fgvc_aircraft_exploration.ipynb` in VS Code or Jupyter and select `src/model/.venv/bin/python` as the kernel. Run all cells; they validate the labels, splits, and bounding boxes and confirm the torchvision loader works. From the terminal:
+For the notebooks, open `notebooks/*.ipynb` in VS Code or Jupyter and select `src/model/.venv/bin/python`
+as the kernel, or from the terminal:
 
 ```bash
 cd src/model
@@ -72,4 +90,125 @@ API keys go in a `.env` file at the repository root. It is gitignored. Never com
 
 ## Running the Pipeline
 
+One command builds the images and runs the three stages in order:
+
+```bash
+make run          # = docker compose up --build --abort-on-container-failure
+```
+
+| Stage | Container | Reads | Writes |
+|---|---|---|---|
+| 1. Ingest | `data-pipeline` | `data/archive/fgvc-aircraft-2013b.tar.gz` | `data/raw/fgvc-aircraft-2013b/`, `data/raw/INGEST.json` |
+| 2. Preprocess | `data-pipeline` | `data/raw/` | `data/processed/fgvc-aircraft-2013b/` (banner-cropped, 320 px shortest side), `data/processed/manifest.csv`, `data/processed/DATASET_VERSION.json` |
+| 3. Train | `model` | `data/processed/` | `data/runs/<model>_<timestamp>/{args,classes,metrics}.json`, `best.pt` |
+
+The `model` container only starts after `data-pipeline` exits successfully (`depends_on: service_completed_successfully`).
+Both stages are idempotent: a second `make run` skips extraction and resizing and goes straight to training.
+The host `data/` directory is bind-mounted at `/data` in every container, so nothing large is baked into an image.
+
+By default the training stage is a **smoke test**: 1 epoch on 64 random images per split, so the whole
+pipeline finishes in a few minutes on a laptop CPU. Environment variables control it:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `EPOCHS` | `1` | Training epochs |
+| `LIMIT` | `64` | Random images per split; `0` uses the full train (3,334) and val (3,333) splits |
+| `BATCH_SIZE` | `16` | Batch size |
+| `TRAIN_WORKERS` | `2` | DataLoader worker processes in the model container |
+| `PIPELINE_WORKERS` | `4` | Resize worker processes in the data pipeline container |
+
+Examples:
+
+```bash
+make pipeline                              # data pipeline only
+make train                                 # full baseline: EPOCHS=30 LIMIT=0 BATCH_SIZE=32
+EPOCHS=3 LIMIT=500 docker compose up model # a short real run
+docker compose run --rm model --help       # all training flags (model name, lr, --freeze-backbone, ...)
+docker compose run --rm data-pipeline preprocess --force --shortest-side 384
+make logs                                  # logs from the last run
+make evidence                              # copy logs + output artifacts into docs/milestone2/
+```
+
+Training inside Docker uses CPU-only PyTorch wheels (see `src/model/pyproject.toml`), which keeps the
+image under 2 GB (1.7 GB) instead of over 5 GB. For a full 30-epoch run use a GPU VM, or run the model package natively on a Mac,
+where it uses the MPS backend:
+
+```bash
+cd src/model && uv run aeroid-model --epochs 30 --batch-size 32
+```
+
+Pretrained weights (`timm/vit_small_patch16_224.augreg_in21k_ft_in1k`, 88 MB) are downloaded from the
+Hugging Face Hub on first use and cached in the `hf-cache` Docker volume.
+
+### Evidence from a run
+
+`docs/milestone2/` holds the output of `make evidence` from a complete `make run` on a laptop:
+the compose logs, `INGEST.json`, `DATASET_VERSION.json`, the first rows of `manifest.csv`, and the
+`args.json` and `metrics.json` of the smoke-test training run.
+
+## Data Versioning
+
+Data never enters git; the pipeline records *which* data each artifact came from instead:
+
+- `data/raw/INGEST.json` records the source URL, archive path and whether the archive MD5 matched the
+  expected `d4acdd33327262359767eeaa97a4f732`.
+- `data/processed/DATASET_VERSION.json` records a 12-character `version_id` derived from the archive
+  MD5, the preprocessing parameters (banner crop, 320 px shortest side, JPEG quality 90, pipeline
+  version) and the SHA-256 of `manifest.csv`. Changing any of these changes the id.
+- Every training run copies that version into its `args.json` and `metrics.json` under
+  `dataset_version`, so a model checkpoint can always be traced back to the exact processed data.
+- Images are only ever read from `data/processed/`, which is fully regenerable from the archive with
+  `docker compose run --rm data-pipeline run --force`.
+
+The current dataset version is listed in `docs/milestone2/DATASET_VERSION.json`.
+
+## Running on a VM
+
+On any Linux VM (for example a GCP `e2-standard-4` or a GPU instance):
+
+```bash
+sudo apt-get update && sudo apt-get install -y git docker.io docker-compose-v2
+sudo usermod -aG docker $USER && newgrp docker
+git clone git@github.com:sunnyhh/aeroid.git && cd aeroid && git switch milestone2
+mkdir -p data/archive            # then scp the archive here, or use --download
+docker compose run --rm data-pipeline run --download
+make run
+```
+
 ## Repository Layout
+
+```
+aeroid/
+├── docker-compose.yml        # the end-to-end pipeline (data-pipeline -> model; app behind a profile)
+├── Makefile                  # make run / pipeline / train / app / logs / evidence
+├── README.md
+├── docs/
+│   └── milestone2/           # logs and artifacts from a complete pipeline run
+├── notebooks/
+│   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
+│   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)
+├── src/
+│   ├── data_pipeline/        # container 1: ingest + preprocess
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml, uv.lock
+│   │   └── src/aeroid_data_pipeline/
+│   │       ├── cli.py        # aeroid-data-pipeline {ingest|preprocess|run}
+│   │       ├── ingest.py     # verify MD5, extract archive, write INGEST.json
+│   │       ├── preprocess.py # validate labels, crop + resize, manifest, DATASET_VERSION.json
+│   │       └── common.py
+│   ├── model/                # container 2: baseline model training
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml, uv.lock
+│   │   └── src/aeroid_model/
+│   │       ├── data.py       # torchvision transforms
+│   │       └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
+│   └── app/                  # container 3: application (API + UI skeleton, next step)
+│       ├── Dockerfile
+│       ├── pyproject.toml, uv.lock
+│       └── src/aeroid_app/
+└── data/                     # gitignored
+    ├── archive/              # fgvc-aircraft-2013b.tar.gz
+    ├── raw/                  # extracted dataset + INGEST.json
+    ├── processed/            # resized images, manifest.csv, DATASET_VERSION.json
+    └── runs/                 # one directory per training run
+```

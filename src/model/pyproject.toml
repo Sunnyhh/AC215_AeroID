@@ -1,7 +1,7 @@
 [project]
 name = "aeroid-model"
 version = "0.1.0"
-description = "Add your description here"
+description = "AeroID baseline model: fine-tune a Vision Transformer on FGVC-Aircraft"
 authors = [
     { name = "Sunny Lee", email = "61923946+Sunnyhh@users.noreply.github.com" }
 ]
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-aeroid-model = "aeroid_model:main"
+aeroid-model = "aeroid_model.train:main"
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]
@@ -26,3 +26,16 @@ build-backend = "uv_build"
 dev = [
     "jupyter>=1.1.1",
 ]
+
+# On Linux (i.e. inside the Docker image) install CPU-only PyTorch wheels so the
+# image stays small and does not pull several GB of CUDA libraries. macOS keeps
+# the default PyPI wheels, which include MPS support. A GPU VM can override this
+# by pointing the index at a CUDA build.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

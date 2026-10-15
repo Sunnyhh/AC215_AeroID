@@ -1,0 +1,10 @@
+{
+  "dataset": "fgvc-aircraft-2013b",
+  "source_url": "https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft/archives/fgvc-aircraft-2013b.tar.gz",
+  "archive": "/data/archive/fgvc-aircraft-2013b.tar.gz",
+  "archive_md5": "d4acdd33327262359767eeaa97a4f732",
+  "archive_md5_expected": "d4acdd33327262359767eeaa97a4f732",
+  "archive_verified": true,
+  "image_count": 10000,
+  "ingested_at": "2026-10-15T03:08:12+00:00"
+}
