@@ -40,6 +40,8 @@ services:
     image: aeroid/app
     volumes:
       - ./data:/data
+    ports:
+      - "8000:8000"
 
 volumes:
   hf-cache:
