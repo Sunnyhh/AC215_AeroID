@@ -25,8 +25,8 @@ Check `uv --version`. If you have Anaconda, its own older `uv` may shadow the ne
 ### 2. Clone and switch branch
 
 ```bash
-git clone git@github.com:sunnyhh/aeroid.git
-cd aeroid
+git clone git@github.com:sunnyhh/AC215_AeroID.git
+cd AC215_AeroID
 git switch milestone2
 ```
 
@@ -123,6 +123,7 @@ Examples:
 make pipeline                              # data pipeline only
 make train                                 # full baseline: EPOCHS=30 LIMIT=0 BATCH_SIZE=32
 EPOCHS=3 LIMIT=500 docker compose up model # a short real run
+make app                                   # web app at http://localhost:8000 (predict endpoint is a stub until MS3)
 docker compose run --rm model --help       # all training flags (model name, lr, --freeze-backbone, ...)
 docker compose run --rm data-pipeline preprocess --force --shortest-side 384
 make logs                                  # logs from the last run
@@ -142,9 +143,16 @@ Hugging Face Hub on first use and cached in the `hf-cache` Docker volume.
 
 ### Evidence from a run
 
-`docs/milestone2/` holds the output of `make evidence` from a complete `make run` on a laptop:
-the compose logs, `INGEST.json`, `DATASET_VERSION.json`, the first rows of `manifest.csv`, and the
-`args.json` and `metrics.json` of the smoke-test training run.
+`docs/milestone2/` holds the Milestone 2 evidence:
+
+- `pipeline_run.log`, `INGEST.json`, `DATASET_VERSION.json`, `manifest_head.csv`: output of a complete
+  `make run` on a laptop (pipeline plus the smoke-test training).
+- `args.json`, `metrics.json`: the full 30-epoch fine-tuning run (Colab T4, same package and dataset
+  version), best validation mean per-class accuracy 64.6%.
+- `EXPERIMENTS.md`: the experiment log, with dataset, hyperparameters, model version, results, and the
+  planned next iteration.
+- `running_containers.png`, `app_screenshot.png`: the three containers in Docker Desktop and the app
+  running at `http://localhost:8000`.
 
 ## Data Versioning
 
@@ -169,7 +177,7 @@ On any Linux VM (for example a GCP `e2-standard-4` or a GPU instance):
 ```bash
 sudo apt-get update && sudo apt-get install -y git docker.io docker-compose-v2
 sudo usermod -aG docker $USER && newgrp docker
-git clone git@github.com:sunnyhh/aeroid.git && cd aeroid && git switch milestone2
+git clone git@github.com:sunnyhh/AC215_AeroID.git && cd AC215_AeroID && git switch milestone2
 mkdir -p data/archive            # then scp the archive here, or use --download
 docker compose run --rm data-pipeline run --download
 make run
@@ -178,12 +186,13 @@ make run
 ## Repository Layout
 
 ```
-aeroid/
+AC215_AeroID/
 ├── docker-compose.yml        # the end-to-end pipeline (data-pipeline -> model; app behind a profile)
 ├── Makefile                  # make run / pipeline / train / app / logs / evidence
 ├── README.md
 ├── docs/
-│   └── milestone2/           # logs and artifacts from a complete pipeline run
+│   ├── app_wireframe.md      # app screens and request flow
+│   └── milestone2/           # experiment log, run artifacts, screenshots
 ├── notebooks/
 │   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
 │   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)
@@ -202,13 +211,19 @@ aeroid/
 │   │   └── src/aeroid_model/
 │   │       ├── data.py       # torchvision transforms
 │   │       └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
-│   └── app/                  # container 3: application (API + UI skeleton, next step)
+│   └── app/                  # container 3: FastAPI backend + upload page (stub predictions until MS3)
 │       ├── Dockerfile
 │       ├── pyproject.toml, uv.lock
+│       ├── tests/            # pytest: routes and response contract
 │       └── src/aeroid_app/
+│           ├── api.py        # /predict, /health, serves the page
+│           └── static/index.html
 └── data/                     # gitignored
     ├── archive/              # fgvc-aircraft-2013b.tar.gz
     ├── raw/                  # extracted dataset + INGEST.json
     ├── processed/            # resized images, manifest.csv, DATASET_VERSION.json
     └── runs/                 # one directory per training run
 ```
+
+## AI Disclaimer
+Code in this repository was developed with AI assistance (Claude and Codex) and reviewed by the team.
