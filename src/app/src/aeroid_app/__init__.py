@@ -1,5 +1,12 @@
-"""AeroID application container. The API and UI skeleton land here in the next step."""
+import os
 
 
 def main() -> None:
-    print("aeroid-app: application skeleton placeholder (API and UI to follow)")
+    """Entry point for `uv run aeroid-app`: starts the web server."""
+    import uvicorn
+
+    uvicorn.run(
+        "aeroid_app.api:app",
+        host=os.getenv("HOST", "0.0.0.0"),
+        port=int(os.getenv("PORT", "8000")),
+    )

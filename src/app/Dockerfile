@@ -1,22 +1,20 @@
-# AeroID app: API and UI skeleton (placeholder until the app step).
-# Build:  docker build -t aeroid/app src/app
-# Run:    docker run --rm aeroid/app
-FROM ghcr.io/astral-sh/uv:0.12.10-python3.11-trixie-slim
+# AeroID app container (FastAPI backend + static frontend)
+FROM python:3.11-slim
 
-ENV UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    UV_PROJECT_ENVIRONMENT=/app/.venv \
-    AEROID_DATA_DIR=/data
+# uv: same package manager the team uses locally
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
-COPY pyproject.toml uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project --no-dev
+# 1) Install dependencies first (cached layer; only rebuilds when they change)
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen --no-dev --no-install-project
 
+# 2) Copy the code and install the project itself
 COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev
+RUN uv sync --frozen --no-dev
 
-ENV PATH="/app/.venv/bin:$PATH"
-ENTRYPOINT ["aeroid-app"]
+ENV PATH="/app/.venv/bin:$PATH" PORT=8000
+EXPOSE 8000
+CMD ["aeroid-app"]
