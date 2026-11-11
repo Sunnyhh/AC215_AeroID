@@ -1,0 +1,10 @@
+# Build the app image on Cloud Build and push it to Artifact Registry.
+# Run from src/app:  gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v1 .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]   # the Dockerfile uses BuildKit cache mounts
+    args: ["build", "-t", "us-central1-docker.pkg.dev/$PROJECT_ID/aeroid/app:$_TAG", "."]
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/aeroid/app:$_TAG
+substitutions:
+  _TAG: v1
