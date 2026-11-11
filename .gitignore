@@ -7,4 +7,5 @@ __pycache__/
 *.pt
 *.pth
 .DS_Store
-.vscode/.claude/
+.vscode/
+.claude/
