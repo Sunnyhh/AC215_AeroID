@@ -1,10 +1,18 @@
 """AeroID backend API.
 
-MS2 skeleton: /predict returns a STUB response in the final response shape
-(the "contract"). When the model, OCR and registry services are ready, only
-`run_pipeline` changes; the frontend and the response shape stay the same.
+MS3: /predict runs the trained ViT from data/runs/ (see model.py). OCR, the registry
+lookup and the LLM call are not connected yet, so those fields are null and the final
+answer is the ViT's. When no trained run is available, /predict falls back to the MS2
+stub (is_stub = true). The response shape (the "contract") is unchanged since MS2.
+
+Monitoring: every request writes one JSON line to stdout (see log_event). On Cloud Run
+these lines go to Cloud Logging automatically, with severity and searchable fields.
 """
 
+import json
+import sys
+import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -12,11 +20,33 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from aeroid_app.model import get_predictor
+
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
-app = FastAPI(title="AeroID API", version="0.1.0")
+
+
+def log_event(message: str, severity: str = "INFO", **fields) -> None:
+    """One structured log line. Cloud Logging reads `severity` and `message` from the
+    JSON and stores the other fields as jsonPayload.<field>, so they can be filtered."""
+    print(json.dumps({"severity": severity, "message": message, **fields}), file=sys.stdout, flush=True)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Load the model when the server starts, so the first user does not wait for it.
+    Uvicorn only accepts traffic after this finishes, so Cloud Run sends no requests
+    to an instance whose model is still loading."""
+    start = time.perf_counter()
+    predictor = get_predictor()
+    log_event("model_loaded", model=predictor.run_name if predictor else "stub",
+              load_ms=round((time.perf_counter() - start) * 1000))
+    yield
+
+
+app = FastAPI(title="AeroID API", version="0.2.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -52,12 +82,40 @@ class PredictResponse(BaseModel):
     final: FinalResult
 
 
-# ---------- Pipeline (stub for MS2) ----------
+# ---------- Pipeline ----------
 def run_pipeline(image_bytes: bytes, filename: str) -> PredictResponse:
-    """Placeholder for: ViT + OCR + registry lookup -> LLM final call.
+    """ViT (real, MS3) -> OCR -> registry lookup -> LLM final call (not connected yet).
 
-    TODO (MS3+): replace each stub with a call to the real service.
+    Falls back to the stub when no trained model is available.
     """
+    predictor = get_predictor()
+    if predictor is None:
+        return stub_response(filename)
+
+    try:
+        vit = predictor.predict(image_bytes)
+    except (OSError, ValueError) as error:  # not a readable image (e.g. corrupted file)
+        raise HTTPException(400, "Could not read the image.") from error
+
+    name = vit["variant"]
+    if vit["manufacturer"] != "unknown" and not name.startswith(vit["manufacturer"]):
+        name = f"{vit['manufacturer']} {name}"
+    return PredictResponse(
+        filename=filename,
+        is_stub=False,
+        vit=VitResult(**vit),
+        ocr=OcrResult(registration=None),  # OCR tool: next MS3 step
+        registry=RegistryResult(aircraft_type=None, matches_vit=None),  # registry: next step
+        final=FinalResult(
+            aircraft_type=name,
+            reasoning=f"ViT prediction only ({vit['confidence']:.0%} confidence); "
+                      "OCR, registry and LLM are not connected yet.",
+        ),
+    )
+
+
+def stub_response(filename: str) -> PredictResponse:
+    """The MS2 placeholder answer, used when no trained model is available."""
     return PredictResponse(
         filename=filename,
         is_stub=True,
@@ -81,16 +139,30 @@ def index() -> FileResponse:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    predictor = get_predictor()
+    return {"status": "ok", "model": predictor.run_name if predictor else "stub"}
 
 
 @app.post("/predict", response_model=PredictResponse)
 async def predict(file: UploadFile = File(...)) -> PredictResponse:
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(415, "Please upload a JPEG, PNG or WebP image.")
-    data = await file.read()
-    if not data:
-        raise HTTPException(400, "The uploaded file is empty.")
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "Image is larger than 10 MB.")
-    return run_pipeline(data, file.filename or "upload")
+    start = time.perf_counter()
+    try:
+        if file.content_type not in ALLOWED_TYPES:
+            raise HTTPException(415, "Please upload a JPEG, PNG or WebP image.")
+        data = await file.read()
+        if not data:
+            raise HTTPException(400, "The uploaded file is empty.")
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Image is larger than 10 MB.")
+        result = run_pipeline(data, file.filename or "upload")
+    except HTTPException as error:
+        log_event("predict_rejected", severity="WARNING", status=error.status_code,
+                  reason=error.detail, content_type=file.content_type)
+        raise
+    except Exception as error:  # unexpected bug: log it with severity ERROR, then return 500
+        log_event("predict_failed", severity="ERROR", error=repr(error))
+        raise
+    log_event("prediction", latency_ms=round((time.perf_counter() - start) * 1000),
+              is_stub=result.is_stub, variant=result.vit.variant,
+              confidence=result.vit.confidence, image_bytes=len(data))
+    return result
