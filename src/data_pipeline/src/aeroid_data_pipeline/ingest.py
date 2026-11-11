@@ -9,8 +9,17 @@ import urllib.request
 from pathlib import Path
 
 from aeroid_data_pipeline.common import (
-    ARCHIVE_NAME, DATASET_NAME, EXPECTED_IMAGES, EXPECTED_MD5, SOURCE_URL,
-    count_images, file_digest, log, read_json, utc_now, write_json,
+    ARCHIVE_NAME,
+    DATASET_NAME,
+    EXPECTED_IMAGES,
+    EXPECTED_MD5,
+    SOURCE_URL,
+    count_images,
+    file_digest,
+    log,
+    read_json,
+    utc_now,
+    write_json,
 )
 
 

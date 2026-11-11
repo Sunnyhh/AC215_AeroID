@@ -1,9 +1,13 @@
 """Command-line entry point: `aeroid-data-pipeline {ingest|preprocess|run}`."""
 
 import argparse
+import hashlib
 import logging
+import os
+import tempfile
 from pathlib import Path
 
+from aeroid_data_pipeline import gcs
 from aeroid_data_pipeline.common import default_data_dir
 from aeroid_data_pipeline.ingest import ingest
 from aeroid_data_pipeline.preprocess import preprocess
@@ -13,9 +17,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aeroid-data-pipeline",
         description="Ingest and preprocess FGVC-Aircraft for AeroID.")
-    parser.add_argument("--data-dir", type=Path, default=default_data_dir(),
+    parser.add_argument("--data-dir", default=str(default_data_dir()),
                         help="Data root containing archive/, raw/ and processed/ "
-                             "(default: $AEROID_DATA_DIR or <repo>/data)")
+                             "(local path or gs://bucket/prefix; default: $AEROID_DATA_DIR "
+                             "or <repo>/data)")
+    parser.add_argument("--cache-dir", type=Path,
+                        default=Path(os.environ.get("AEROID_CACHE_DIR",
+                                                    str(Path(tempfile.gettempdir()) / "aeroid-data"))),
+                        help="Local cache for gs:// inputs (default: $AEROID_CACHE_DIR or "
+                             "the system temporary directory/aeroid-data)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_ingest_args(p):
@@ -46,10 +56,48 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def run_cloud(args) -> None:
+    bucket, prefix = gcs.split_uri(args.data_dir)
+    root = f"gs://{bucket}" + (f"/{prefix}" if prefix else "")
+    # Separate roots cannot accidentally reuse one another's raw data.
+    cache_key = hashlib.sha256(root.encode()).hexdigest()[:16]
+    data_dir = args.cache_dir / cache_key
+    raw_uri = f"{root}/raw"
+    try:
+        gcs.download_prefix(raw_uri, data_dir / "raw", skip_existing=not args.force)
+    except gcs.EmptyPrefixError:
+        if args.command == "preprocess":
+            raise SystemExit(f"raw dataset not found at {raw_uri}; use run --download "
+                             "or ingest --archive <local archive> first") from None
+        # Bootstrap a previously empty cloud root from a verified local archive.
+        ingest(data_dir, archive=args.archive, download=args.download, force=args.force)
+        gcs.upload_dir(data_dir / "raw", raw_uri, marker="INGEST.json")
+    if not (data_dir / "raw" / "INGEST.json").is_file():
+        raise SystemExit(f"{raw_uri}/INGEST.json is missing; restore the ingestion "
+                         "record to preserve dataset provenance")
+    if args.command in ("preprocess", "run"):
+        # Cloud raw objects can change between executions. Recreate processed
+        # images from the synchronized raw files instead of trusting old JPEGs.
+        preprocess(data_dir, shortest_side=args.shortest_side, quality=args.quality,
+                   workers=args.workers, force=True)
+        gcs.upload_dir(data_dir / "processed", f"{root}/processed")
+
+
 def main(argv=None) -> None:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if gcs.is_gcs(args.data_dir):
+        try:
+            gcs.split_uri(args.data_dir)
+        except ValueError as exc:
+            parser.error(str(exc))
+        run_cloud(args)
+        return
+    if args.data_dir.startswith("gs:"):
+        parser.error("GCS data roots must start with gs://")
+    args.data_dir = Path(args.data_dir).expanduser()
     if args.command in ("ingest", "run"):
         ingest(args.data_dir, archive=args.archive, download=args.download, force=args.force)
     if args.command in ("preprocess", "run"):

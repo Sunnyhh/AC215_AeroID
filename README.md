@@ -9,7 +9,7 @@ whole pipeline runs with a single command.
 
 ## Setup
 
-All work for the current milestone happens on the `milestone2` branch. Leave `main` untouched until the milestone is submitted.
+All work for the current milestone happens through PRs into `milestone3`. Leave `main` untouched until the milestone is submitted.
 
 ### 1. Prerequisites
 
@@ -27,7 +27,7 @@ Check `uv --version`. If you have Anaconda, its own older `uv` may shadow the ne
 ```bash
 git clone git@github.com:sunnyhh/AC215_AeroID.git
 cd AC215_AeroID
-git switch milestone2
+git switch milestone3
 ```
 
 ### 3. Get the FGVC-Aircraft archive
@@ -35,7 +35,9 @@ git switch milestone2
 The dataset (2.75 GB) is not stored in git. Put the archive `fgvc-aircraft-2013b.tar.gz` at
 `data/archive/fgvc-aircraft-2013b.tar.gz`, either:
 
-- **From our GCS bucket (team members):** (not yet available)
+- **From our GCS bucket (team members):** extracted data is available under
+  `gs://ac215-aeroid-data/raw/` and the processed dataset under `processed/`.
+  The [Vertex pipeline](#vertex-ai-pipeline-milestone-3-objective-3) reads these directly.
 
 - **From the source:** the [FGVC-Aircraft page](https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft/):
 
@@ -154,6 +156,79 @@ Hugging Face Hub on first use and cached in the `hf-cache` Docker volume.
 - `running_containers.png`, `app_screenshot.png`: the three containers in Docker Desktop and the app
   running at `http://localhost:8000`.
 
+## Changes since Milestone 2
+
+For Objective 3, the data pipeline now stages raw data from GCS and publishes the
+processed dataset with its existing `DATASET_VERSION.json`. A Kubeflow Pipelines v2
+workflow runs preprocessing, Sunny's existing training image, and evaluation as
+three ordered Vertex AI custom jobs. The demo trains for one epoch and writes to
+a new run folder. [Milestone 3 evidence and prerequisites](docs/milestone3/README.md)
+distinguish local validation from an actual successful cloud run.
+
+## Vertex AI Pipeline (Milestone 3, Objective 3)
+
+```mermaid
+flowchart LR
+    raw["GCS raw/ + INGEST.json"] --> pre["Preprocess · CPU"]
+    pre --> processed["GCS processed/ + DATASET_VERSION.json"]
+    processed --> train["Train · T4 · 1 epoch"]
+    train --> run["GCS runs/unique-name/ · checkpoint + metrics"]
+    run --> eval["Evaluate · CPU"]
+    eval --> results["eval.json + W&B results"]
+```
+
+The pipeline is defined in [vertex/pipeline.py](vertex/pipeline.py). Both training
+and evaluation use `model-gpu:v4`; evaluation overrides the container entrypoint
+with `aeroid-model-eval` and requests no GPU. All steps run in `us-central1` as
+`aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`. W&B credentials come from
+Secret Manager in the training and evaluation containers.
+
+Authenticate locally once (the browser handles your school sign-in):
+
+```bash
+gcloud auth login --update-adc
+gcloud config set project ac215-aeroid
+```
+
+Install dependencies, test, and compile without submitting any cloud jobs:
+
+```bash
+uv sync --project src/data_pipeline --locked
+uv sync --project vertex --locked
+make test-pipeline
+make vertex-pipeline-compile
+```
+
+Publish a new data image after any `src/data_pipeline` changes. The target refuses
+to overwrite an existing tag; increment `DATA_PIPELINE_TAG` for subsequent builds:
+
+```bash
+make gcp-build-data-pipeline DATA_PIPELINE_TAG=v1
+```
+
+After coordinating the one-epoch GPU demo with Sunny/the group and confirming the
+[runtime IAM prerequisites](docs/milestone3/README.md#runtime-permissions), submit
+and wait for completion:
+
+```bash
+make vertex-pipeline DATA_PIPELINE_TAG=v1
+```
+
+The command generates a unique run name, compiles `vertex/pipeline.yaml`, submits
+the pipeline, and waits for its result. Optional overrides include
+`PIPELINE_RUN=ms3-demo-<unique-suffix>`, `PROJECT`, `BUCKET`, `PIPELINE_ROOT`, and
+`PIPELINE_SERVICE_ACCOUNT`. The submission checks that the run prefix is unused.
+`TAG` selects the existing model image; `DATA_PIPELINE_TAG` selects the preprocessing
+image. The demo always uses one epoch. It does not use the older
+`make vertex-train RUN=...` target, whose YAML fixes the training run name and epochs.
+
+The pipeline root is `gs://ac215-aeroid-data/pipeline-root/`; model outputs are under
+`gs://ac215-aeroid-data/runs/<unique-name>/`. Explicit task dependencies and disabled
+KFP caching ensure each step completes before the next starts. Preprocessing writes
+the shared `processed/` prefix, so avoid concurrent preprocessing runs or changing
+that dataset while another training job reads it. See the
+[data pipeline README](src/data_pipeline/README.md) for GCS commands and cache behavior.
+
 ## Data Versioning
 
 Data never enters git; the pipeline records *which* data each artifact came from instead:
@@ -177,7 +252,7 @@ On any Linux VM (for example a GCP `e2-standard-4` or a GPU instance):
 ```bash
 sudo apt-get update && sudo apt-get install -y git docker.io docker-compose-v2
 sudo usermod -aG docker $USER && newgrp docker
-git clone git@github.com:sunnyhh/AC215_AeroID.git && cd AC215_AeroID && git switch milestone2
+git clone git@github.com:sunnyhh/AC215_AeroID.git && cd AC215_AeroID && git switch milestone3
 mkdir -p data/archive            # then scp the archive here, or use --download
 docker compose run --rm data-pipeline run --download
 make run
@@ -190,9 +265,11 @@ AC215_AeroID/
 ├── docker-compose.yml        # the end-to-end pipeline (data-pipeline -> model; app behind a profile)
 ├── Makefile                  # make run / pipeline / train / app / logs / evidence
 ├── README.md
+├── vertex/                   # KFP pipeline, submission CLI, locked dependencies, tests
 ├── docs/
 │   ├── app_wireframe.md      # app screens and request flow
-│   └── milestone2/           # experiment log, run artifacts, screenshots
+│   ├── milestone2/           # experiment log, run artifacts, screenshots
+│   └── milestone3/           # cloud build record, runtime IAM, pipeline evidence
 ├── notebooks/
 │   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
 │   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)

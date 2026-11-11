@@ -22,8 +22,16 @@ from PIL import Image
 
 from aeroid_data_pipeline import PIPELINE_VERSION
 from aeroid_data_pipeline.common import (
-    BANNER_HEIGHT, CLASS_FILES, DATASET_NAME, EXPECTED_IMAGES, LEVELS, SPLITS,
-    log, read_json, utc_now, write_json,
+    BANNER_HEIGHT,
+    CLASS_FILES,
+    DATASET_NAME,
+    EXPECTED_IMAGES,
+    LEVELS,
+    SPLITS,
+    log,
+    read_json,
+    utc_now,
+    write_json,
 )
 
 MANIFEST_COLUMNS = ["image_id", "split", "variant", "family", "manufacturer",
@@ -116,7 +124,15 @@ def preprocess(data_dir: Path, shortest_side: int = 320, quality: int = 90,
     params = {"banner_height": BANNER_HEIGHT, "shortest_side": shortest_side,
               "jpeg_quality": quality, "pipeline_version": PIPELINE_VERSION}
 
+    previous = read_json(processed_dir / "DATASET_VERSION.json") or {}
+    # Cached JPEGs are valid only for the configuration that produced them.
+    # A missing marker also covers an interrupted preprocessing run.
+    force = force or previous.get("preprocessing") != params or (
+        previous.get("raw_archive_md5") != ingest_record.get("archive_md5"))
+
     rows = load_annotations(raw_data)
+    # An interrupted run must not leave a successful marker next to partial JPEGs.
+    (processed_dir / "DATASET_VERSION.json").unlink(missing_ok=True)
     out_images.mkdir(parents=True, exist_ok=True)
     for txt in raw_data.glob("*.txt"):
         shutil.copyfile(txt, out_data / txt.name)

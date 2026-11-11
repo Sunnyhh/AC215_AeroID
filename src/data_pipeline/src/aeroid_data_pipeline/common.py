@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 DATASET_NAME = "fgvc-aircraft-2013b"
@@ -23,11 +23,12 @@ CLASS_FILES = {"variant": "variants.txt", "family": "families.txt",
 log = logging.getLogger("aeroid.data")
 
 
-def default_data_dir() -> Path:
+def default_data_dir() -> str | Path:
     """Resolve the data directory: $AEROID_DATA_DIR, else <repo>/data, else ./data."""
     env = os.environ.get("AEROID_DATA_DIR")
     if env:
-        return Path(env)
+        # Keep gs:// intact; pathlib would normalize it into the local path gs:/.
+        return env if env.startswith("gs://") else Path(env)
     for parent in Path(__file__).resolve().parents:
         if (parent / "src" / "data_pipeline" / "pyproject.toml").is_file():
             return parent / "data"
@@ -35,7 +36,7 @@ def default_data_dir() -> Path:
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def read_json(path: Path):

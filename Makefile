@@ -1,6 +1,7 @@
 # AeroID convenience targets. All run from the repository root.
 .PHONY: help build run pipeline train app logs evidence clean-processed \
-        gcp-build-model-gpu vertex-train vertex-jobs vertex-logs vertex-eval
+        gcp-build-model-gpu vertex-train vertex-jobs vertex-logs vertex-eval \
+        gcp-build-data-pipeline vertex-pipeline vertex-pipeline-compile test-pipeline
 
 # ---- GCP settings (override on the command line: make vertex-train TAG=v3) ----
 PROJECT ?= ac215-aeroid
@@ -9,6 +10,18 @@ BUCKET  ?= gs://ac215-aeroid-data
 REPO    ?= $(REGION)-docker.pkg.dev/$(PROJECT)/aeroid
 TAG     ?= v4
 RUN     ?= vit-s16-squash-strong-e15
+UV      ?= uv
+
+# The pipeline demo has its own run name; never inherit the training recipe's RUN.
+DATA_PIPELINE_TAG ?= v1
+DATA_PIPELINE_IMAGE = $(REPO)/data-pipeline:$(DATA_PIPELINE_TAG)
+PIPELINE_RUN ?=
+PIPELINE_ROOT ?= $(BUCKET)/pipeline-root
+PIPELINE_SERVICE_ACCOUNT ?= aeroid-vertex@$(PROJECT).iam.gserviceaccount.com
+PIPELINE_ARGS = --project "$(PROJECT)" --region "$(REGION)" --bucket "$(BUCKET)" \
+  --pipeline-root "$(PIPELINE_ROOT)" --service-account "$(PIPELINE_SERVICE_ACCOUNT)" \
+  --data-image "$(DATA_PIPELINE_IMAGE)" --model-image "$(REPO)/model-gpu:$(TAG)" \
+  $(if $(strip $(PIPELINE_RUN)),--run-name "$(PIPELINE_RUN)",)
 
 help:
 	@echo "Local (docker compose):"
@@ -25,6 +38,10 @@ help:
 	@echo "  make vertex-jobs          list recent Vertex AI custom jobs"
 	@echo "  make vertex-logs JOB=<id> stream a job's logs"
 	@echo "  make vertex-eval          score $(BUCKET)/runs/$(RUN) on val and test, attach to its W&B run"
+	@echo "  make gcp-build-data-pipeline  build/push $(DATA_PIPELINE_IMAGE), refusing an existing tag"
+	@echo "  make vertex-pipeline-compile compile the three-step demo locally (no cloud calls)"
+	@echo "  make vertex-pipeline         submit and wait for preprocess -> 1-epoch train -> eval"
+	@echo "  make test-pipeline           run data/pipeline tests and lint without cloud calls"
 
 # ---- Local ----
 build:
@@ -77,3 +94,28 @@ vertex-logs:
 # Runs on the laptop (CPU/MPS is fine for scoring 6.7k images) against the bucket.
 vertex-eval:
 	cd src/model && ~/.local/bin/uv run aeroid-model-eval --run-dir $(BUCKET)/runs/$(RUN) --wandb
+
+# List first so a reused tag or a permissions/network error cannot silently rebuild it.
+# Cloud Build uses its standard small worker; no local Docker daemon is required.
+gcp-build-data-pipeline:
+	@test "$(REGION)" = us-central1 || { echo "AeroID builds must use us-central1"; exit 1; }
+	@set -e; task_inventory=$$(mktemp); trap 'rm -f "$$task_inventory"' EXIT; \
+	  gcloud artifacts docker images list "$(REPO)" --project="$(PROJECT)" --include-tags \
+	    --filter='package="$(REPO)/data-pipeline"' --format=json --quiet > "$$task_inventory"; \
+	  python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); exists=any(sys.argv[2] in r.get("tags", []) for r in rows); sys.exit("Image tag already exists; increment DATA_PIPELINE_TAG before rebuilding." if exists else 0)' \
+	    "$$task_inventory" "$(DATA_PIPELINE_TAG)"; \
+	  gcloud builds submit src/data_pipeline --project="$(PROJECT)" --region="$(REGION)" \
+	    --config=src/data_pipeline/cloudbuild.yaml --substitutions="_IMAGE=$(DATA_PIPELINE_IMAGE)" --quiet
+
+vertex-pipeline-compile:
+	$(UV) run --project vertex --locked python vertex/pipeline.py --compile-only $(PIPELINE_ARGS)
+
+# Coordinate GPU spending with Sunny/the group before invoking this target.
+vertex-pipeline:
+	$(UV) run --project vertex --locked python vertex/pipeline.py $(PIPELINE_ARGS)
+
+test-pipeline:
+	$(UV) run --project src/data_pipeline --locked pytest src/data_pipeline/tests
+	$(UV) run --project vertex --locked pytest vertex/tests
+	$(UV) run --directory src/data_pipeline --locked ruff check src tests
+	$(UV) run --directory vertex --locked ruff check .
