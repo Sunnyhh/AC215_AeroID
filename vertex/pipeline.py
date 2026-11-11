@@ -113,7 +113,7 @@ def build_pipeline(config: Config):
             command=["aeroid-model-eval"],
             args=[
                 "--run-dir", run_uri,
-                "--workers", "4", "--wandb",
+                "--workers", "8", "--wandb",
             ],
         )
 
@@ -138,8 +138,9 @@ def build_pipeline(config: Config):
         env=wandb_env, **common,
     )
     eval_job = create_custom_training_job_from_component(
-        evaluate, display_name="aeroid-evaluate", machine_type="n1-standard-4",
-        timeout="18000s", accelerator_count=0, env=wandb_env, **common,
+        evaluate, display_name="aeroid-evaluate", machine_type="n1-standard-8",
+        accelerator_type="NVIDIA_TESLA_T4", accelerator_count=1, timeout="18000s",
+        env=wandb_env, **common,
     )
 
     @dsl.pipeline(name="aeroid-ms3", description="Preprocess, train one epoch, evaluate")
@@ -152,7 +153,7 @@ def build_pipeline(config: Config):
         training.set_display_name("Train (1 epoch, T4)").set_caching_options(False).after(pre)
         evaluation = eval_job(project=project, location=config.region,
                               run_uri=run_uri)
-        evaluation.set_display_name("Evaluate (CPU)").set_caching_options(False).after(training)
+        evaluation.set_display_name("Evaluate (T4)").set_caching_options(False).after(training)
 
     return aeroid_pipeline
 

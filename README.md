@@ -173,7 +173,7 @@ flowchart LR
     pre --> processed["GCS processed/ + DATASET_VERSION.json"]
     processed --> train["Train · T4 · 1 epoch"]
     train --> run["GCS runs/unique-name/ · checkpoint + metrics"]
-    run --> eval["Evaluate · CPU"]
+    run --> eval["Evaluate · T4"]
     eval --> results["eval.json + W&B results"]
 ```
 

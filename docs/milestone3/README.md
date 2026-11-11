@@ -39,7 +39,7 @@ preflight validations are enabled to catch runtime configuration problems early.
 |---|---|---|---|
 | Preprocess | `data-pipeline:v1` | CPU | `processed/`, including manifest and dataset version |
 | Train | `model-gpu:v4` | `n1-standard-8`, one T4 | `runs/<name>/` checkpoint, metrics, class order, W&B reference |
-| Evaluate | `model-gpu:v4`, `aeroid-model-eval` | `n1-standard-4`, no GPU | `runs/<name>/eval.json` and W&B evaluation metrics |
+| Evaluate | `model-gpu:v4`, `aeroid-model-eval` | `n1-standard-8`, one T4 | `runs/<name>/eval.json` and W&B evaluation metrics |
 
 All jobs run in `us-central1` as
 `aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`. Training and evaluation read

@@ -83,11 +83,14 @@ def test_training_uses_one_t4_and_the_existing_one_epoch_recipe(compiled, config
     assert args[args.index("--out-dir") + 1] == "{{$.inputs.parameters['runs_root']}}"
 
 
-def test_cpu_steps_and_wandb_credentials(compiled, config):
+def test_step_machines_and_wandb_credentials(compiled, config):
     preprocess, _ = worker(compiled, "preprocess")
     evaluation, _ = worker(compiled, "evaluate")
-    for pool in (preprocess, evaluation):
-        assert pool["machine_spec"] == {"machine_type": "n1-standard-4"}
+    assert preprocess["machine_spec"] == {"machine_type": "n1-standard-4"}
+    assert evaluation["machine_spec"] == {
+        "machine_type": "n1-standard-8", "accelerator_type": "NVIDIA_TESLA_T4",
+        "accelerator_count": 1,
+    }
     assert preprocess["container_spec"]["image_uri"] == config.data_image
     assert preprocess["container_spec"]["command"] == ["aeroid-data-pipeline"]
     assert preprocess["container_spec"]["args"][-3:] == ["preprocess", "--workers", "4"]
