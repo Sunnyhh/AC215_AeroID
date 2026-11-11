@@ -35,15 +35,38 @@ def test_gcs_env_keeps_uri_and_preprocesses_after_raw_copy(tmp_path, monkeypatch
 
     def upload(src, uri):
         calls.append(("upload", uri))
-        assert src.parent == calls[1][1]
+        assert src.parent == calls[2][1]
         assert src.name == "processed"
 
+    def extract(data_dir, archive, force):
+        calls.append(("ingest", archive))
+        assert archive == data_dir / "raw" / "fgvc-aircraft-2013b.tar.gz"
+        assert not force
+
     monkeypatch.setattr(gcs, "download_prefix", download)
+    monkeypatch.setattr(cli, "ingest", extract)
     monkeypatch.setattr(cli, "preprocess", preprocess)
     monkeypatch.setattr(gcs, "upload_dir", upload)
     cli.main(["--cache-dir", str(tmp_path), "preprocess", "--workers", "4"])
     assert calls[0] == ("download", "gs://test-bucket/prefix/raw")
-    assert calls[2] == ("upload", "gs://test-bucket/prefix/processed")
+    assert calls[1][0] == "ingest"
+    assert calls[3] == ("upload", "gs://test-bucket/prefix/processed")
+
+
+def test_extracted_raw_copy_skips_ingest(tmp_path, monkeypatch):
+    def download(uri, dest, skip_existing):
+        dest.mkdir(parents=True)
+        (dest / "INGEST.json").write_text('{"archive_md5": "verified"}')
+
+    monkeypatch.setattr(gcs, "download_prefix", download)
+    monkeypatch.setattr(cli, "count_images", lambda images_dir: 10_000)
+    ingest, preprocess = Mock(), Mock()
+    monkeypatch.setattr(cli, "ingest", ingest)
+    monkeypatch.setattr(cli, "preprocess", preprocess)
+    monkeypatch.setattr(gcs, "upload_dir", Mock())
+    cli.main(["--data-dir", "gs://test-bucket", "--cache-dir", str(tmp_path), "preprocess"])
+    ingest.assert_not_called()
+    preprocess.assert_called_once()
 
 
 def test_missing_ingest_record_prevents_processing_and_upload(tmp_path, monkeypatch):
@@ -63,6 +86,7 @@ def test_failed_preprocessing_never_uploads(tmp_path, monkeypatch):
         (dest / "INGEST.json").write_text("{}")
 
     monkeypatch.setattr(gcs, "download_prefix", download)
+    monkeypatch.setattr(cli, "count_images", lambda images_dir: 10_000)
     monkeypatch.setattr(cli, "preprocess", Mock(side_effect=ValueError("bad annotations")))
     upload = Mock()
     monkeypatch.setattr(gcs, "upload_dir", upload)
@@ -82,6 +106,7 @@ def test_empty_cloud_root_bootstraps_raw_before_preprocess(tmp_path, monkeypatch
         calls.append("ingest")
 
     monkeypatch.setattr(cli, "ingest", ingest)
+    monkeypatch.setattr(cli, "count_images", lambda images_dir: 10_000)
     monkeypatch.setattr(cli, "preprocess", lambda *a, **k: calls.append("preprocess"))
     monkeypatch.setattr(gcs, "upload_dir", lambda src, uri, **kw: calls.append(uri))
     cli.main(["--data-dir", "gs://test-bucket", "--cache-dir", str(tmp_path),

@@ -8,7 +8,13 @@ import tempfile
 from pathlib import Path
 
 from aeroid_data_pipeline import gcs
-from aeroid_data_pipeline.common import default_data_dir
+from aeroid_data_pipeline.common import (
+    ARCHIVE_NAME,
+    DATASET_NAME,
+    EXPECTED_IMAGES,
+    count_images,
+    default_data_dir,
+)
 from aeroid_data_pipeline.ingest import ingest
 from aeroid_data_pipeline.preprocess import preprocess
 
@@ -75,6 +81,11 @@ def run_cloud(args) -> None:
     if not (data_dir / "raw" / "INGEST.json").is_file():
         raise SystemExit(f"{raw_uri}/INGEST.json is missing; restore the ingestion "
                          "record to preserve dataset provenance")
+    # The cloud raw prefix holds the verified archive and INGEST.json, not the
+    # extracted tree. Verify the archive checksum and extract it when needed.
+    images_dir = data_dir / "raw" / DATASET_NAME / "data" / "images"
+    if count_images(images_dir) != EXPECTED_IMAGES:
+        ingest(data_dir, archive=data_dir / "raw" / ARCHIVE_NAME, force=args.force)
     if args.command in ("preprocess", "run"):
         # Cloud raw objects can change between executions. Recreate processed
         # images from the synchronized raw files instead of trusting old JPEGs.
