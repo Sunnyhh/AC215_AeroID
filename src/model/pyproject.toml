@@ -1,22 +1,39 @@
 [project]
 name = "aeroid-model"
-version = "0.1.0"
+version = "0.2.0"
 description = "AeroID baseline model: fine-tune a Vision Transformer on FGVC-Aircraft"
 authors = [
     { name = "Sunny Lee", email = "61923946+Sunnyhh@users.noreply.github.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "google-cloud-secret-manager>=2.20",
+    "google-cloud-storage>=2.18",
     "matplotlib>=3.11.2",
     "pandas>=3.0.6",
     "pillow>=12.3.0",
     "timm>=1.0.30",
+    "wandb>=0.19",
+]
+
+# PyTorch is installed through one of two mutually exclusive extras so that a single
+# lock file serves both images:
+#   uv sync --extra cpu     laptop (macOS keeps the default PyPI wheels with MPS;
+#                           Linux gets the small CPU-only wheels) and the local Docker image
+#   uv sync --extra cu126   the Vertex AI training image, CUDA 12.6 wheels for the T4
+[project.optional-dependencies]
+cpu = [
+    "torch>=2.14.1",
+    "torchvision>=0.29.1",
+]
+cu126 = [
     "torch>=2.14.1",
     "torchvision>=0.29.1",
 ]
 
 [project.scripts]
 aeroid-model = "aeroid_model.train:main"
+aeroid-model-eval = "aeroid_model.eval:main"
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]
@@ -27,15 +44,27 @@ dev = [
     "jupyter>=1.1.1",
 ]
 
-# On Linux (i.e. inside the Docker image) install CPU-only PyTorch wheels so the
-# image stays small and does not pull several GB of CUDA libraries. macOS keeps
-# the default PyPI wheels, which include MPS support. A GPU VM can override this
-# by pointing the index at a CUDA build.
+[tool.uv]
+conflicts = [
+    [{ extra = "cpu" }, { extra = "cu126" }],
+]
+
 [tool.uv.sources]
-torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu126", extra = "cu126" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu126", extra = "cu126" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
 explicit = true

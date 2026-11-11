@@ -1,0 +1,47 @@
+# Vertex AI custom training job: one T4, the model-gpu image, 15 epochs with the
+# "next iteration" settings from docs/milestone2/EXPERIMENTS.md.
+#
+# Submit:  gcloud ai custom-jobs create --region=us-central1 \
+#            --display-name=aeroid-vit-s16-e15 --config=vertex/train_job.yaml
+# Watch:   gcloud ai custom-jobs list --region=us-central1
+#          gcloud ai custom-jobs stream-logs <job id> --region=us-central1
+#
+# The container is the same one `docker compose` runs locally; only the arguments
+# differ. Data comes from and results go to the bucket; metrics also go to W&B.
+# The job's identity is the aeroid-vertex service account, which can read and
+# write the bucket and read the wandb-api-key secret, nothing else.
+workerPoolSpecs:
+  - machineSpec:
+      machineType: n1-standard-8
+      acceleratorType: NVIDIA_TESLA_T4
+      acceleratorCount: 1
+    replicaCount: 1
+    diskSpec:
+      bootDiskType: pd-ssd
+      bootDiskSizeGb: 100
+    containerSpec:
+      imageUri: us-central1-docker.pkg.dev/ac215-aeroid/aeroid/model-gpu:v4
+      args:
+        - --require-cuda
+        - --data-dir=gs://ac215-aeroid-data/processed
+        - --out-dir=gs://ac215-aeroid-data/runs
+        - --run-name=vit-s16-384-box-strong-e30
+        - --model=vit_small_patch16_384.augreg_in21k_ft_in1k
+        - --img-size=384
+        - --crop-to-box
+        - --epochs=30
+        - --batch-size=32
+        - --workers=8
+        - --eval-mode=crop
+        - --augment=strong
+        - --wandb
+      env:
+        - name: WANDB_SECRET
+          value: projects/ac215-aeroid/secrets/wandb-api-key
+        - name: WANDB_ENTITY
+          value: sunny_li-harvard-university
+        - name: WANDB_PROJECT
+          value: aeroid
+scheduling:
+  timeout: 18000s   # 5 h: enough for ViT-B at 384-448 px on train+val
+serviceAccount: aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com
