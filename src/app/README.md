@@ -3,7 +3,7 @@
 Web app for AeroID: a FastAPI backend and a simple upload page.
 
 **Live (MS3):** https://aeroid-app-327757858675.us-central1.run.app
-(Cloud Run, `us-central1`, project `ac215-aeroid`). Evidence screenshots: [`docs/ms3/`](../../docs/ms3/).
+(Cloud Run, `us-central1`, project `ac215-aeroid`). Evidence screenshots: [`docs/milestone3/`](../../docs/milestone3/).
 
 ### Changes since MS2
 

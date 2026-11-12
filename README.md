@@ -2,10 +2,14 @@
 > **Harvard AC 215**: Tool-Augmented Aircraft Identification  
 > **Team #100**: Allen Xu, Jeff Dai, Saurabh Saugar, Sunny Li
 
-AeroID identifies aircraft variants (for example *Boeing 737-800* vs *737-900*) from photographs. The
-Milestone 2 pipeline ingests the FGVC-Aircraft dataset, preprocesses and versions it, and fine-tunes a
-pretrained Vision Transformer as the baseline model. Every stage runs in its own Docker container and the
-whole pipeline runs with a single command.
+AeroID identifies aircraft variants (for example *Boeing 737-800* vs *737-900*) from photographs.
+A containerised pipeline ingests, preprocesses and versions the FGVC-Aircraft dataset and fine-tunes a
+pretrained Vision Transformer. As of Milestone 3 the model trains on Vertex AI with W&B tracking, an
+automated Vertex AI Pipeline runs preprocess → train → evaluate, and a FastAPI service on Cloud Run
+serves predictions with Cloud Logging and alerting:
+
+- **Live service:** https://aeroid-app-327757858675.us-central1.run.app (Swagger at `/docs`)
+- **Best model:** `vit-s16-384-box-strong-e30`, 70.9% validation mean per-class accuracy over 100 variants
 
 ## Setup
 
@@ -35,9 +39,9 @@ git switch milestone3
 The dataset (2.75 GB) is not stored in git. Put the archive `fgvc-aircraft-2013b.tar.gz` at
 `data/archive/fgvc-aircraft-2013b.tar.gz`, either:
 
-- **From our GCS bucket (team members):** extracted data is available under
+- **From our GCS bucket (team members):** the verified archive is at
   `gs://ac215-aeroid-data/raw/` and the processed dataset under `processed/`.
-  The [Vertex pipeline](#vertex-ai-pipeline-milestone-3-objective-3) reads these directly.
+  The [Vertex pipeline](#vertex-ai-pipeline-objective-3) reads these directly.
 
 - **From the source:** the [FGVC-Aircraft page](https://www.robots.ox.ac.uk/~vgg/data/fgvc-aircraft/):
 
@@ -158,14 +162,63 @@ Hugging Face Hub on first use and cached in the `hf-cache` Docker volume.
 
 ## Changes since Milestone 2
 
-For Objective 3, the data pipeline now stages raw data from GCS and publishes the
-processed dataset with its existing `DATASET_VERSION.json`. A Kubeflow Pipelines v2
-workflow runs preprocessing, Sunny's existing training image, and evaluation as
-three ordered Vertex AI custom jobs. The demo trains for one epoch and writes to
-a new run folder. [Milestone 3 evidence and prerequisites](docs/milestone3/README.md)
-distinguish local validation from an actual successful cloud run.
+Milestone 2 ran everything locally with a stub `/predict`. Milestone 3 adds, by objective:
 
-## Vertex AI Pipeline (Milestone 3, Objective 3)
+| # | Objective | What changed | Owner | Code | Evidence |
+|---|---|---|---|---|---|
+| 1 | Training on Vertex AI + W&B | `train.py` reads/writes `gs://`, logs to W&B, AMP, 384 px box-crop recipe; CUDA image on Cloud Build; four Vertex custom jobs, best 70.9% val (MS2: 64.6%) | Sunny | [`src/model/`](src/model/), [`vertex/train_job.yaml`](vertex/train_job.yaml) | [`wandb_training_run.png`](docs/milestone3/wandb_training_run.png), `runs/<run>/metrics.json` in GCS |
+| 2 | Cloud Run deployment | App serves the trained ViT from GCS; Cloud Build → Artifact Registry → Cloud Run, least-privilege service account | Saurabh | [`src/app/`](src/app/), [`cloudbuild.yaml`](src/app/cloudbuild.yaml) | [`curl_predict.png`](docs/milestone3/curl_predict.png), [`web_ui.png`](docs/milestone3/web_ui.png) |
+| 3 | Vertex AI Pipeline | Data pipeline gains `gs://` mode (download archive, extract, preprocess, publish); KFP v2 pipeline chains preprocess → 1-epoch train → evaluate as Vertex custom jobs | Jeff | [`vertex/pipeline.py`](vertex/pipeline.py), [`src/data_pipeline/`](src/data_pipeline/) | [`vertex_pipeline.png`](docs/milestone3/vertex_pipeline.png), [`pipeline_run.json`](docs/milestone3/pipeline_run.json) |
+| 4 | Monitoring | One JSON log line per request to Cloud Logging; `/health` uptime check, alert policy (uptime failure or any 5xx) emailing the team | Saurabh, Sunny | [`api.py`](src/app/src/aeroid_app/api.py), [`monitoring/alert_policy.yaml`](monitoring/alert_policy.yaml) | Cloud Monitoring console |
+| 5 | Working API | `/predict` returns variant, family, manufacturer and confidence from the real model; 11 tests | Saurabh | [`src/app/README.md`](src/app/README.md), [`tests/`](src/app/tests/) | [`curl_predict.png`](docs/milestone3/curl_predict.png) |
+
+Also: the data pipeline tests grew from 0 to 21 and the pipeline package has 16; `docs/milestone3/`
+holds all MS3 evidence. OCR, registry lookup and the LLM step remain `null` in the API until MS4.
+
+## Training on Vertex AI (Objective 1)
+
+`src/model` is one uv project that runs unchanged on a laptop, in Docker, or on Vertex AI. On Vertex it
+reads `gs://ac215-aeroid-data/processed`, writes `gs://ac215-aeroid-data/runs/<run>/` (`args.json`,
+`classes.json`, `metrics.json`, `best.pt`, `wandb.json`) and logs every epoch to
+[W&B project `aeroid`](https://forge.coreweave.com/wandb/sunny_li-harvard-university/aeroid).
+The W&B key lives in Secret Manager (`wandb-api-key`); the job reads it through `$WANDB_SECRET`, so no
+key is baked into an image or YAML.
+
+```bash
+make gcp-build-model-gpu TAG=v4        # CUDA image -> us-central1-docker.pkg.dev/ac215-aeroid/aeroid/model-gpu:v4
+make vertex-train RUN=<name>           # submit vertex/train_job.yaml (n1-standard-8 + one T4)
+make vertex-jobs                       # list jobs;  make vertex-logs JOB=<id> streams one
+make vertex-eval RUN=<name>            # score val + test from the bucket, write runs/<name>/eval.json, attach to W&B
+```
+
+[`vertex/train_job.yaml`](vertex/train_job.yaml) holds the full recipe: `vit_small_patch16_384`, 384 px,
+`--crop-to-box`, strong augmentation, AMP, 30 epochs, batch 32, `--require-cuda` so a job without a GPU
+fails fast instead of training on CPU. Runs so far:
+
+| Run | Recipe | Best val mean per-class acc |
+|---|---|---|
+| `vit-s16-squash-strong-e15` | 224 px, squash, 15 epochs | 58.6% |
+| `vit-s16-squash-strong-e50` | 224 px, squash, 50 epochs | 61.1% |
+| `vit-s16-crop-strong-e30` | 224 px, centre crop, 30 epochs | 65.0% |
+| **`vit-s16-384-box-strong-e30`** | **384 px, crop to bounding box, 30 epochs** | **70.9%** (served by the app) |
+
+## Deployment on Cloud Run (Objective 2)
+
+The app image is built on Cloud Build and deployed to Cloud Run as service `aeroid-app`
+(`us-central1`, 2 vCPU / 2 GiB, public, min 1 instance during grading so the first request does not wait
+for the ~30 s model download). It runs as `aeroid-app@…`, a service account that can only read the bucket,
+and picks its model from `AEROID_MODEL_URI`, so a new model is a settings change, not a rebuild.
+
+```bash
+cd src/app
+gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v1 .
+gcloud run deploy aeroid-app --image=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v1 --region=us-central1 ...
+```
+
+The full command, the settings table, redeploy and rollback are in
+[src/app/README.md](src/app/README.md#deploy-to-cloud-run).
+
+## Vertex AI Pipeline (Objective 3)
 
 ```mermaid
 flowchart LR
@@ -177,11 +230,13 @@ flowchart LR
     eval --> results["eval.json + W&B results"]
 ```
 
-The pipeline is defined in [vertex/pipeline.py](vertex/pipeline.py). Both training
-and evaluation use `model-gpu:v4`; evaluation overrides the container entrypoint
-with `aeroid-model-eval` and requests no GPU. All steps run in `us-central1` as
-`aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`. W&B credentials come from
-Secret Manager in the training and evaluation containers.
+The pipeline is defined in [vertex/pipeline.py](vertex/pipeline.py) and reuses the containers above:
+preprocess runs `data-pipeline:v2` on a 4-vCPU machine; train and evaluate run `model-gpu:v4` on an
+`n1-standard-8` with one T4 (evaluate overrides the entrypoint with `aeroid-model-eval`). All steps run
+in `us-central1` as `aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`, which holds the roles listed in
+[docs/milestone3/README.md](docs/milestone3/README.md#runtime-permissions). A full run takes about
+16 minutes; the successful demo run is recorded in
+[docs/milestone3/pipeline_run.json](docs/milestone3/pipeline_run.json).
 
 Authenticate locally once (the browser handles your school sign-in):
 
@@ -203,15 +258,13 @@ Publish a new data image after any `src/data_pipeline` changes. The target refus
 to overwrite an existing tag; increment `DATA_PIPELINE_TAG` for subsequent builds:
 
 ```bash
-make gcp-build-data-pipeline DATA_PIPELINE_TAG=v1
+make gcp-build-data-pipeline DATA_PIPELINE_TAG=v3
 ```
 
-After coordinating the one-epoch GPU demo with Sunny/the group and confirming the
-[runtime IAM prerequisites](docs/milestone3/README.md#runtime-permissions), submit
-and wait for completion:
+Submit and wait for completion (one T4 is shared with `make vertex-train`, so run one GPU job at a time):
 
 ```bash
-make vertex-pipeline DATA_PIPELINE_TAG=v1
+make vertex-pipeline DATA_PIPELINE_TAG=v2
 ```
 
 The command generates a unique run name, compiles `vertex/pipeline.yaml`, submits
@@ -228,6 +281,42 @@ KFP caching ensure each step completes before the next starts. Preprocessing wri
 the shared `processed/` prefix, so avoid concurrent preprocessing runs or changing
 that dataset while another training job reads it. See the
 [data pipeline README](src/data_pipeline/README.md) for GCS commands and cache behavior.
+
+## Monitoring (Objective 4)
+
+- **Logs.** Every request writes one JSON line (`message`, `latency_ms`, `variant`, `confidence`,
+  `is_stub`, `image_bytes`) to stdout; Cloud Run forwards it to Cloud Logging as `jsonPayload.*`.
+
+  ```bash
+  gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="aeroid-app" AND jsonPayload.message="prediction"' \
+    --limit=5 --format="table(timestamp, jsonPayload.variant, jsonPayload.confidence, jsonPayload.latency_ms)"
+  ```
+
+- **Uptime check** `AeroID health` requests `/health` every 5 minutes and expects `"status":"ok"`.
+- **Alert policy** `AeroID service degraded` ([monitoring/alert_policy.yaml](monitoring/alert_policy.yaml))
+  emails the team when the uptime check fails or Cloud Run returns any 5xx.
+  Create or update it with `gcloud monitoring policies create --policy-from-file=monitoring/alert_policy.yaml`.
+- **Dashboards.** Request count, latency and instance count are on the service's Metrics tab in the
+  Cloud Run console; uptime and alerts under Monitoring.
+
+## API (Objective 5)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | `{"status":"ok","model":"vit-s16-384-box-strong-e30"}` |
+| POST | `/predict` | multipart `file` (JPEG/PNG/WebP ≤ 10 MB) → variant, family, manufacturer, confidence |
+| GET | `/docs` | Swagger UI |
+| GET | `/` | Upload page |
+
+```bash
+URL=https://aeroid-app-327757858675.us-central1.run.app
+curl -s $URL/health
+curl -s -F "file=@photo.jpg" $URL/predict | python3 -m json.tool
+```
+
+Input/output schema, error codes and an example response are in
+[src/app/README.md](src/app/README.md#api). Tests: `cd src/app && uv run pytest` (11 tests, including the
+real-model path with a tiny checkpoint).
 
 ## Data Versioning
 
@@ -265,11 +354,12 @@ AC215_AeroID/
 ├── docker-compose.yml        # the end-to-end pipeline (data-pipeline -> model; app behind a profile)
 ├── Makefile                  # make run / pipeline / train / app / logs / evidence
 ├── README.md
-├── vertex/                   # KFP pipeline, submission CLI, locked dependencies, tests
+├── vertex/                   # train_job.yaml (Objective 1), pipeline.py + tests (Objective 3)
+├── monitoring/               # Cloud Monitoring alert policy
 ├── docs/
 │   ├── app_wireframe.md      # app screens and request flow
 │   ├── milestone2/           # experiment log, run artifacts, screenshots
-│   └── milestone3/           # cloud build record, runtime IAM, pipeline evidence
+│   └── milestone3/           # MS3 evidence: screenshots, pipeline_run.json, IAM notes
 ├── notebooks/
 │   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
 │   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)
@@ -278,22 +368,24 @@ AC215_AeroID/
 │   │   ├── Dockerfile
 │   │   ├── pyproject.toml, uv.lock
 │   │   └── src/aeroid_data_pipeline/
-│   │       ├── cli.py        # aeroid-data-pipeline {ingest|preprocess|run}
+│   │       ├── cli.py        # aeroid-data-pipeline {ingest|preprocess|run}; local path or gs:// root
+│   │       ├── gcs.py        # bucket download/upload helpers
 │   │       ├── ingest.py     # verify MD5, extract archive, write INGEST.json
 │   │       ├── preprocess.py # validate labels, crop + resize, manifest, DATASET_VERSION.json
 │   │       └── common.py
-│   ├── model/                # container 2: baseline model training
+│   ├── model/                # container 2: training + evaluation (laptop, Docker, or Vertex AI)
 │   │   ├── Dockerfile
 │   │   ├── pyproject.toml, uv.lock
 │   │   └── src/aeroid_model/
 │   │       ├── data.py       # torchvision transforms
 │   │       └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
-│   └── app/                  # container 3: FastAPI backend + upload page (stub predictions until MS3)
+│   └── app/                  # container 3: FastAPI backend + upload page, serves the trained ViT
 │       ├── Dockerfile
 │       ├── pyproject.toml, uv.lock
 │       ├── tests/            # pytest: routes and response contract
 │       └── src/aeroid_app/
-│           ├── api.py        # /predict, /health, serves the page
+│           ├── api.py        # /predict, /health, JSON request logs
+│           ├── model.py      # load run from GCS, inference transform
 │           └── static/index.html
 └── data/                     # gitignored
     ├── archive/              # fgvc-aircraft-2013b.tar.gz

@@ -19,14 +19,14 @@ make vertex-pipeline-compile
 Publish the preprocessing code using an unused image tag:
 
 ```bash
-make gcp-build-data-pipeline DATA_PIPELINE_TAG=v1
+make gcp-build-data-pipeline DATA_PIPELINE_TAG=v3   # after any src/data_pipeline change; tag must be unused
 ```
 
-After the group has coordinated GPU spending and Sunny has confirmed the runtime
-permissions below:
+With the runtime permissions below in place (one T4 is shared with `make vertex-train`,
+so run one GPU job at a time):
 
 ```bash
-make vertex-pipeline DATA_PIPELINE_TAG=v1
+make vertex-pipeline DATA_PIPELINE_TAG=v2
 ```
 
 The command waits for completion. Each submission gets a unique run name unless
@@ -37,7 +37,7 @@ preflight validations are enabled to catch runtime configuration problems early.
 
 | Step | Container | Machine | Output |
 |---|---|---|---|
-| Preprocess | `data-pipeline:v1` | CPU | `processed/`, including manifest and dataset version |
+| Preprocess | `data-pipeline:v2` | CPU | `processed/`, including manifest and dataset version |
 | Train | `model-gpu:v4` | `n1-standard-8`, one T4 | `runs/<name>/` checkpoint, metrics, class order, W&B reference |
 | Evaluate | `model-gpu:v4`, `aeroid-model-eval` | `n1-standard-8`, one T4 | `runs/<name>/eval.json` and W&B evaluation metrics |
 
@@ -48,77 +48,39 @@ root is `gs://ac215-aeroid-data/pipeline-root/`.
 
 ## Runtime permissions
 
-Read-only checks on November 11, 2026 confirmed that Jeff's school account can read
-the dataset, submit Cloud Builds and Vertex jobs, and act as the runtime service
-account. The existing Cloud Build execution identity can publish images and write
-logs. `model-gpu:v4` exists, and `raw/INGEST.json` retains the verified archive checksum.
+Granted on November 11, 2026 to `aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`
+(the pipeline's runtime identity), in addition to its existing `storage.objectAdmin` on
+the bucket and `secretmanager.secretAccessor` on `wandb-api-key`:
 
-The runtime service account currently has bucket object access and W&B secret access.
-No project-level Vertex role or self-`actAs` grant is visible in the policies Jeff can
-read. Its bucket role also does not provide `storage.buckets.get`. The parent folder's
-IAM policy is not readable by Jeff, so inherited grants could already supply these
-permissions. Sunny should confirm the effective permissions before the first run.
+| Grant | Scope | Why |
+|---|---|---|
+| `roles/aiplatform.user` | project | create custom jobs, write pipeline lineage to the metadata store |
+| custom role `aeroidPipelineRunner` | project | narrow custom-job / metadata-store permissions (superseded by the above, kept for documentation) |
+| `roles/storage.legacyBucketReader` | bucket | Vertex validates the pipeline-root bucket at submission |
+| `roles/iam.serviceAccountUser` on itself | service account | the pipeline launches each step as the same identity |
+| `roles/iam.serviceAccountTokenCreator` for `service-327757858675@gcp-sa-aiplatform.iam.gserviceaccount.com` | service account | the Vertex service agent mints tokens for the pipeline identity; without it submission fails with "Failed to create pipeline job" |
 
-Google's [pipeline setup guide](https://cloud.google.com/vertex-ai/docs/pipelines/configure-project)
-specifies metadata-store and bucket permissions. The
-[custom-job component](https://google-cloud-pipeline-components.readthedocs.io/en/google-cloud-pipeline-components-2.22.0/api/v1/custom_job.html)
-also requires the pipeline identity to act as the training/evaluation identity.
-
-If those permissions are not inherited, Sunny can review and apply these scoped
-grants. These are instructions, not commands executed by the implementation:
-
-```bash
-gcloud iam roles create aeroidPipelineRunner \
-  --project=ac215-aeroid \
-  --title="AeroID pipeline runner" \
-  --permissions=aiplatform.metadataStores.get,aiplatform.metadataStores.create,aiplatform.customJobs.create,aiplatform.customJobs.get,aiplatform.customJobs.cancel \
-  --stage=GA
-
-gcloud projects add-iam-policy-binding ac215-aeroid \
-  --member=serviceAccount:aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com \
-  --role=projects/ac215-aeroid/roles/aeroidPipelineRunner
-
-gcloud storage buckets add-iam-policy-binding gs://ac215-aeroid-data \
-  --member=serviceAccount:aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com \
-  --role=roles/storage.legacyBucketReader
-
-gcloud iam service-accounts add-iam-policy-binding \
-  aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com \
-  --project=ac215-aeroid \
-  --member=serviceAccount:aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com \
-  --role=roles/iam.serviceAccountUser
-```
-
-If the custom role already exists, inspect it and update it rather than trying to
-create it again. No Owner/Editor grant or service-account key is needed for this setup.
+The commands are the `gcloud ... add-iam-policy-binding` equivalents of the table; no
+Owner/Editor grant or service-account key is involved.
 
 ## Evidence
 
-Local validation: 36 tests passed, both packages passed Ruff, and the actual KFP
-pipeline compiled successfully. The preprocessing image was built and its CLI
-smoke test passed in
-[Cloud Build](https://console.cloud.google.com/cloud-build/builds;region=us-central1/13730c7e-672b-4fe0-a7e2-cab2e2d01545?project=ac215-aeroid).
-The published image is `us-central1-docker.pkg.dev/ac215-aeroid/aeroid/data-pipeline:v1`,
-digest `sha256:574f2327645fd592af13ac0c620679c2b6d60165cb05d3858519e02c36990fc3`.
-See [the build record](cloudbuild_data_pipeline.json).
-
-An actual successful cloud run is required before claiming Objective 3 is complete.
-Compilation and unit tests validate the code but do not demonstrate a successful
-Vertex execution.
-
-After a successful run:
-
-1. Open its console URL and expand the three-step DAG. Save the screenshot as
-   `docs/milestone3/vertex_pipeline.png` with the run's successful status visible.
-2. Retain the submission record (`pipeline_run.json`) with the run resource name,
-   configuration, and final state.
-3. Confirm `runs/<name>/` contains `args.json`, `classes.json`, `metrics.json`,
-   `best.pt`, `wandb.json`, and `eval.json`; link its W&B run in the PR.
-
-The screenshot is intentionally absent until a real successful run is captured.
+- Unit tests: 21 (data pipeline) + 16 (pipeline), both packages pass Ruff; `make vertex-pipeline-compile` succeeds.
+- Preprocessing image `data-pipeline:v2` built on Cloud Build (v1 lacked archive extraction; see below).
+- **Successful run** `pipeline-demo-20261111-200929-16424bc7`, submitted 20:09 UTC, succeeded 20:25 UTC
+  (16 minutes): [`pipeline_run.json`](pipeline_run.json) is the submission record,
+  [`vertex_pipeline.png`](vertex_pipeline.png) the console DAG with all three steps green.
+  Outputs in `gs://ac215-aeroid-data/runs/pipeline-demo-20261111-200929-16424bc7/`:
+  `args.json`, `classes.json`, `metrics.json`, `best.pt`, `wandb.json`, `eval.json`.
+  One epoch reaches 15.5% val / 16.3% test mean per-class accuracy, as expected for a demo.
+- Earlier attempts: the first submission failed before any step for the missing
+  `serviceAccountTokenCreator` grant; the second failed in preprocess because the bucket's `raw/`
+  holds the tar.gz, not the extracted tree. Both fixes are in this branch.
 
 ## Implementation notes
 
+- Evaluation runs on the same T4 machine as training: a CPU evaluation of 6,666 images at
+  384 px took 20–40 minutes, a T4 takes about 2.
 - The GCS transfer helpers are adapted from `src/model/src/aeroid_model/gcs.py`.
   This small duplication keeps the data container independent of PyTorch and the
   model package, and should be noted in the PR.
