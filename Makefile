@@ -110,7 +110,7 @@ gcp-build-data-pipeline:
 vertex-pipeline-compile:
 	$(UV) run --project vertex --locked python vertex/pipeline.py --compile-only $(PIPELINE_ARGS)
 
-# Coordinate GPU spending with Sunny/the group before invoking this target.
+# Coordinate GPU spending with the team before invoking this target.
 vertex-pipeline:
 	$(UV) run --project vertex --locked python vertex/pipeline.py $(PIPELINE_ARGS)
 

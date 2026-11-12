@@ -3,8 +3,7 @@ name = "aeroid-app"
 version = "0.1.0"
 description = "AeroID application: API and UI skeleton for aircraft identification"
 authors = [
-    { name = "Sunny Lee", email = "61923946+Sunnyhh@users.noreply.github.com" },
-    { name = "Saurabh Saugar" },
+    { name = "AeroID team (AC215 Team 100)" },
 ]
 requires-python = ">=3.11"
 dependencies = [

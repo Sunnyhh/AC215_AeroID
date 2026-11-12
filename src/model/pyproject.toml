@@ -3,7 +3,7 @@ name = "aeroid-model"
 version = "0.2.0"
 description = "AeroID baseline model: fine-tune a Vision Transformer on FGVC-Aircraft"
 authors = [
-    { name = "Sunny Lee", email = "61923946+Sunnyhh@users.noreply.github.com" }
+    { name = "AeroID team (AC215 Team 100)" }
 ]
 requires-python = ">=3.11"
 dependencies = [

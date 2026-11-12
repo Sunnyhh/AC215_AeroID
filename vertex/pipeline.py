@@ -5,7 +5,7 @@ Compile without cloud calls:
 Submit and wait (after coordinating the GPU run with the team):
     uv run --project vertex python vertex/pipeline.py
 
-The model image and training/evaluation commands are Sunny's existing interface.
+The model image and training/evaluation commands come from `src/model`.
 The Google Cloud component wrapper gives each container an explicit machine and
 runtime identity: https://google-cloud-pipeline-components.readthedocs.io/en/
 latest/api/v1/custom_job.html

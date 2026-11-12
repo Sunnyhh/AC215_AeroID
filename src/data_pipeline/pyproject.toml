@@ -3,7 +3,7 @@ name = "aeroid-data-pipeline"
 version = "0.1.0"
 description = "AeroID ingestion and preprocessing pipeline for FGVC-Aircraft"
 authors = [
-    { name = "Sunny Lee", email = "61923946+Sunnyhh@users.noreply.github.com" }
+    { name = "AeroID team (AC215 Team 100)" }
 ]
 requires-python = ">=3.11"
 dependencies = [
