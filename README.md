@@ -164,13 +164,13 @@ Hugging Face Hub on first use and cached in the `hf-cache` Docker volume.
 
 Milestone 2 ran everything locally with a stub `/predict`. Milestone 3 adds, by objective:
 
-| # | Objective | What changed | Owner | Code | Evidence |
-|---|---|---|---|---|---|
-| 1 | Training on Vertex AI + W&B | `train.py` reads/writes `gs://`, logs to W&B, AMP, 384 px box-crop recipe; CUDA image on Cloud Build; four Vertex custom jobs, best 70.9% val (MS2: 64.6%) | Sunny | [`src/model/`](src/model/), [`vertex/train_job.yaml`](vertex/train_job.yaml) | [`wandb_training_run.png`](docs/milestone3/wandb_training_run.png), `runs/<run>/metrics.json` in GCS |
-| 2 | Cloud Run deployment | App serves the trained ViT from GCS; Cloud Build → Artifact Registry → Cloud Run, least-privilege service account | Saurabh | [`src/app/`](src/app/), [`cloudbuild.yaml`](src/app/cloudbuild.yaml) | [`curl_predict.png`](docs/milestone3/curl_predict.png), [`web_ui.png`](docs/milestone3/web_ui.png) |
-| 3 | Vertex AI Pipeline | Data pipeline gains `gs://` mode (download archive, extract, preprocess, publish); KFP v2 pipeline chains preprocess → 1-epoch train → evaluate as Vertex custom jobs | Jeff | [`vertex/pipeline.py`](vertex/pipeline.py), [`src/data_pipeline/`](src/data_pipeline/) | [`vertex_pipeline.png`](docs/milestone3/vertex_pipeline.png), [`pipeline_run.json`](docs/milestone3/pipeline_run.json) |
-| 4 | Monitoring | One JSON log line per request to Cloud Logging; `/health` uptime check, alert policy (uptime failure or any 5xx) emailing the team | Saurabh, Sunny | [`api.py`](src/app/src/aeroid_app/api.py), [`monitoring/alert_policy.yaml`](monitoring/alert_policy.yaml) | Cloud Monitoring console |
-| 5 | Working API | `/predict` returns variant, family, manufacturer and confidence from the real model; 11 tests | Saurabh | [`src/app/README.md`](src/app/README.md), [`tests/`](src/app/tests/) | [`curl_predict.png`](docs/milestone3/curl_predict.png) |
+| # | Objective | What changed | Code | Evidence |
+|---|---|---|---|---|
+| 1 | Training on Vertex AI + W&B | `train.py` reads/writes `gs://`, logs to W&B, AMP, 384 px box-crop recipe; CUDA image on Cloud Build; four Vertex custom jobs, best 70.9% val (MS2: 64.6%) | [`src/model/`](src/model/), [`vertex/train_job.yaml`](vertex/train_job.yaml) | [`wandb_training_run.png`](docs/milestone3/wandb_training_run.png), `runs/<run>/metrics.json` in GCS |
+| 2 | Cloud Run deployment | App serves the trained ViT from GCS; Cloud Build → Artifact Registry → Cloud Run, least-privilege service account | [`src/app/`](src/app/), [`cloudbuild.yaml`](src/app/cloudbuild.yaml) | [`curl_predict.png`](docs/milestone3/curl_predict.png), [`web_ui.png`](docs/milestone3/web_ui.png) |
+| 3 | Vertex AI Pipeline | Data pipeline gains `gs://` mode (download archive, extract, preprocess, publish); KFP v2 pipeline chains preprocess → 1-epoch train → evaluate as Vertex custom jobs | [`vertex/pipeline.py`](vertex/pipeline.py), [`src/data_pipeline/`](src/data_pipeline/) | [`vertex_pipeline.png`](docs/milestone3/vertex_pipeline.png), [`pipeline_run.json`](docs/milestone3/pipeline_run.json) |
+| 4 | Monitoring | One JSON log line per request to Cloud Logging; `/health` uptime check, alert policy (uptime failure or any 5xx) emailing the team | [`api.py`](src/app/src/aeroid_app/api.py), [`monitoring/alert_policy.yaml`](monitoring/alert_policy.yaml) | Cloud Monitoring console |
+| 5 | Working API | `/predict` returns variant, family, manufacturer and confidence from the real model; 11 tests | [`src/app/README.md`](src/app/README.md), [`tests/`](src/app/tests/) | [`curl_predict.png`](docs/milestone3/curl_predict.png) |
 
 Also: the data pipeline tests grew from 0 to 21 and the pipeline package has 16; `docs/milestone3/`
 holds all MS3 evidence. OCR, registry lookup and the LLM step remain `null` in the API until MS4.
