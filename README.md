@@ -129,7 +129,7 @@ Examples:
 make pipeline                              # data pipeline only
 make train                                 # full baseline: EPOCHS=30 LIMIT=0 BATCH_SIZE=32
 EPOCHS=3 LIMIT=500 docker compose up model # a short real run
-make app                                   # web app at http://localhost:8000 (predict endpoint is a stub until MS3)
+make app                                   # web app at http://localhost:8000 (serves the trained ViT; stub if no model is configured)
 docker compose run --rm model --help       # all training flags (model name, lr, --freeze-backbone, ...)
 docker compose run --rm data-pipeline preprocess --force --shortest-side 384
 make logs                                  # logs from the last run
@@ -233,10 +233,25 @@ flowchart LR
 The pipeline is defined in [vertex/pipeline.py](vertex/pipeline.py) and reuses the containers above:
 preprocess runs `data-pipeline:v2` on a 4-vCPU machine; train and evaluate run `model-gpu:v4` on an
 `n1-standard-8` with one T4 (evaluate overrides the entrypoint with `aeroid-model-eval`). All steps run
-in `us-central1` as `aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`, which holds the roles listed in
-[docs/milestone3/README.md](docs/milestone3/README.md#runtime-permissions). A full run takes about
-16 minutes; the successful demo run is recorded in
-[docs/milestone3/pipeline_run.json](docs/milestone3/pipeline_run.json).
+in `us-central1` as `aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com`. Caching is disabled and the
+steps are explicitly ordered because they exchange files through GCS, not KFP artifacts.
+
+**Evidence.** Run `pipeline-demo-20261111-200929-16424bc7` succeeded in 16 minutes:
+[`docs/milestone3/vertex_pipeline.png`](docs/milestone3/vertex_pipeline.png) (console DAG, 3/3 steps green) and
+[`docs/milestone3/pipeline_run.json`](docs/milestone3/pipeline_run.json) (submission record). Its outputs are
+in `gs://ac215-aeroid-data/runs/pipeline-demo-20261111-200929-16424bc7/`; the one-epoch model scores
+15.5% val / 16.3% test mean per-class accuracy, as expected for a demo. Two earlier submissions failed and
+led to fixes in this branch: a missing `serviceAccountTokenCreator` grant (below), and `raw/` in the bucket
+holding the tar.gz rather than the extracted tree (cloud mode now extracts it).
+
+**Runtime IAM** on `aeroid-vertex`, beyond its `storage.objectAdmin` on the bucket and `secretAccessor` on `wandb-api-key`:
+
+| Grant | Scope | Why |
+|---|---|---|
+| `roles/aiplatform.user` | project | create custom jobs, write pipeline lineage to the metadata store |
+| `roles/storage.legacyBucketReader` | bucket | Vertex validates the pipeline-root bucket at submission |
+| `roles/iam.serviceAccountUser` on itself | service account | the pipeline launches each step as the same identity |
+| `roles/iam.serviceAccountTokenCreator` for the Vertex service agent (`service-327757858675@gcp-sa-aiplatform.iam.gserviceaccount.com`) | service account | lets Vertex mint tokens for the pipeline identity; without it submission fails with "Failed to create pipeline job" |
 
 Authenticate locally once (the browser handles your school sign-in):
 
@@ -359,7 +374,7 @@ AC215_AeroID/
 ├── docs/
 │   ├── app_wireframe.md      # app screens and request flow
 │   ├── milestone2/           # experiment log, run artifacts, screenshots
-│   └── milestone3/           # MS3 evidence: screenshots, pipeline_run.json, IAM notes
+│   └── milestone3/           # MS3 evidence: screenshots, pipeline_run.json
 ├── notebooks/
 │   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
 │   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)
@@ -378,6 +393,8 @@ AC215_AeroID/
 │   │   ├── pyproject.toml, uv.lock
 │   │   └── src/aeroid_model/
 │   │       ├── data.py       # torchvision transforms
+│   │       ├── eval.py       # aeroid-model-eval: score val + test, write eval.json, attach to W&B
+│   │       ├── gcs.py        # bucket download/upload helpers
 │   │       └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
 │   └── app/                  # container 3: FastAPI backend + upload page, serves the trained ViT
 │       ├── Dockerfile
