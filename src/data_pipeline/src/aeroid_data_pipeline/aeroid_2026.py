@@ -1,8 +1,8 @@
 """Turn contributed photos into a dataset laid out exactly like FGVC-Aircraft.
 
-Input:   <field>/uploads/<image_id>.<ext> and <image_id>.json
+Input:   <aeroid_2026>/uploads/<image_id>.<ext> and <image_id>.json
              written by the app's contribute portal (src/app, contribute.py).
-Output:  <field>/<version>/fgvc-aircraft-2013b/data/
+Output:  <aeroid_2026>/<version>/fgvc-aircraft-2013b/data/
              images/<image_id>.jpg
              images_test.txt                       one image id per line
              images_variant_test.txt               "<image_id> <variant>"
@@ -11,11 +11,11 @@ Output:  <field>/<version>/fgvc-aircraft-2013b/data/
              images_box.txt                        "<image_id> xmin ymin xmax ymax"
              variants.txt, families.txt, manufacturers.txt   FGVC's class lists, unchanged
              images_registration_test.txt          "<image_id> <registration>" (not in FGVC)
-         <field>/<version>/manifest.csv            every photo, with the extra label fields
-         <field>/<version>/DATASET_VERSION.json
+         <aeroid_2026>/<version>/manifest.csv            every photo, with the extra label fields
+         <aeroid_2026>/<version>/DATASET_VERSION.json
 
 The folder is named fgvc-aircraft-2013b because torchvision's FGVCAircraft loader
-looks for that name: FGVCAircraft(root=<field>/<version>, split="test") reads it as is.
+looks for that name: FGVCAircraft(root=<aeroid_2026>/<version>, split="test") reads it as is.
 
 Rules:
   * Every photo is in the test split. Nothing here is training data yet.
@@ -46,12 +46,12 @@ from aeroid_data_pipeline.common import (
 )
 from aeroid_data_pipeline.preprocess import MANIFEST_COLUMNS
 
-FIELD_DATASET = "aeroid-field"
+DATASET_2026 = "aeroid_2026"
 UPLOADS = "uploads"
 OTHER = "other"
 SPLIT = "test"
 EMPTY_SPLITS = ("train", "val", "trainval")  # written empty so tools that list every split still work
-FIELD_COLUMNS = [*MANIFEST_COLUMNS, "registration", "reg_legible", "other_type",
+COLUMNS_2026 = [*MANIFEST_COLUMNS, "registration", "reg_legible", "other_type",
                  "photographer", "original_filename", "sha256"]
 IMAGE_ID = re.compile(r"f[0-9a-f]{8}")
 REGISTRATION = re.compile(r"[0-9A-Z+-]{2,10}")
@@ -61,7 +61,7 @@ def load_classes() -> dict:
     """FGVC's class lists and the variant -> family / manufacturer mapping.
 
     Bundled with the package (generated from FGVC's own label files), so converting
-    field photos does not need the 2.75 GB archive."""
+    contributed photos does not need the 2.75 GB archive."""
     data = json.loads((Path(__file__).parent / "fgvc_classes.json").read_text())
     return {"variant": [row["variant"] for row in data["variants"]],
             "family": data["families"], "manufacturer": data["manufacturers"],
@@ -122,7 +122,7 @@ def load_records(uploads: Path, classes: dict) -> list[dict]:
         if len(kinds) > 1:
             problems.append(f"{registration} is labelled as different aircraft: {sorted(kinds)}")
     if problems:
-        raise SystemExit("field records failed validation:\n  " + "\n  ".join(problems))
+        raise SystemExit("label records failed validation:\n  " + "\n  ".join(problems))
     if not rows:
         raise SystemExit(f"no label records found in {uploads}")
     return rows
@@ -142,10 +142,10 @@ def _copy_image(source: Path, dest: Path, quality: int) -> tuple[int, int]:
     return size
 
 
-def field_convert(field_dir: Path, version: str = "v1", quality: int = 95) -> dict:
+def convert_2026(root_dir: Path, version: str = "v1", quality: int = 95) -> dict:
     classes = load_classes()
-    rows = load_records(field_dir / UPLOADS, classes)
-    out_root = field_dir / version
+    rows = load_records(root_dir / UPLOADS, classes)
+    out_root = root_dir / version
     out_data = out_root / DATASET_NAME / "data"
     out_images = out_data / "images"
     # A failed run must not leave a completion marker next to partial output.
@@ -182,15 +182,15 @@ def field_convert(field_dir: Path, version: str = "v1", quality: int = 95) -> di
 
     manifest_path = out_root / "manifest.csv"
     with manifest_path.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=FIELD_COLUMNS)
+        writer = csv.DictWriter(handle, fieldnames=COLUMNS_2026)
         writer.writeheader()
         writer.writerows(rows)
     manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     version_record = {
-        "dataset": FIELD_DATASET,
+        "dataset": DATASET_2026,
         "version": version,
         "version_id": hashlib.sha256(
-            f"{FIELD_DATASET}|{PIPELINE_VERSION}|{manifest_sha256}".encode()).hexdigest()[:12],
+            f"{DATASET_2026}|{PIPELINE_VERSION}|{manifest_sha256}".encode()).hexdigest()[:12],
         "pipeline_version": PIPELINE_VERSION,
         "image_count": len(rows),
         "split_counts": {SPLIT: len(listed), OTHER: len(rows) - len(listed)},
@@ -202,7 +202,7 @@ def field_convert(field_dir: Path, version: str = "v1", quality: int = 95) -> di
         "created_at": utc_now(),
     }
     write_json(out_root / "DATASET_VERSION.json", version_record)
-    log.info("field dataset %s: %d photos (%d in FGVC classes, %d other, %d with a registration) -> %s",
+    log.info("aeroid_2026 dataset %s: %d photos (%d in FGVC classes, %d other, %d with a registration) -> %s",
              version_record["version_id"], len(rows), len(listed), len(rows) - len(listed),
              version_record["with_registration"], out_root)
     return version_record

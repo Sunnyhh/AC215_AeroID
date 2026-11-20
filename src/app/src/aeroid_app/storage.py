@@ -1,16 +1,16 @@
 """Where contributed photos and their label records are kept.
 
 One setting picks the place:
-  AEROID_FIELD_URI   a folder, local path or gs:// URI
-                     (Cloud Run: gs://ac215-aeroid-data/field)
-Without it the store is <data dir>/field, so the app works on a laptop with no
+  AEROID_2026_URI   a folder, local path or gs:// URI
+                     (Cloud Run: gs://ac215-aeroid-data/aeroid_2026)
+Without it the store is <data dir>/aeroid_2026, so the app works on a laptop with no
 cloud access. Both backends hold the same flat layout:
 
   uploads/<image_id>.<ext>    the original file, byte for byte
   uploads/<image_id>.json     its label record
   contributors.json           who may upload (see contributors.py)
 
-The data pipeline's `field-convert` command reads this folder and writes the
+The data pipeline's `convert-2026` command reads this folder and writes the
 FGVC-style dataset next to it.
 """
 
@@ -73,7 +73,7 @@ class GcsBackend:
                       if b.name.endswith(suffix))
 
 
-class FieldStore:
+class UploadStore:
     """Saves photos and label records, and remembers which registration is which type."""
 
     def __init__(self, backend):
@@ -97,7 +97,7 @@ class FieldStore:
 
         Read once and then kept in memory. With several server instances an
         instance can miss the others' newest uploads; this only feeds suggestions
-        and warnings, and `field-convert` re-checks every record."""
+        and warnings, and `convert-2026` re-checks every record."""
         if self._known is None:
             known = {}
             for name in self.backend.list_names(UPLOADS, ".json"):
@@ -115,14 +115,14 @@ def record_type(record: dict) -> str:
     return record["variant"]
 
 
-def field_root() -> str:
-    return os.environ.get("AEROID_FIELD_URI") or str(data_dir() / "field")
+def store_root() -> str:
+    return os.environ.get("AEROID_2026_URI") or str(data_dir() / "aeroid_2026")
 
 
 @lru_cache(maxsize=4)
-def _store_for(root: str) -> FieldStore:
-    return FieldStore(GcsBackend(root) if is_gcs(root) else LocalBackend(Path(root)))
+def _store_for(root: str) -> UploadStore:
+    return UploadStore(GcsBackend(root) if is_gcs(root) else LocalBackend(Path(root)))
 
 
-def get_store() -> FieldStore:
-    return _store_for(field_root())
+def get_store() -> UploadStore:
+    return _store_for(store_root())

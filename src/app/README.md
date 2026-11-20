@@ -136,7 +136,7 @@ latency and instance counts are on the service's **Metrics** tab in the Cloud Ru
 
 ## Contribute portal
 
-`/contribute` collects the team's own aircraft photos, with labels, for the field dataset.
+`/contribute` collects the team's own aircraft photos, with labels, for the AeroID 2026 dataset.
 It is not linked from the main page; share the address with contributors directly.
 After signing in, drop any number of photos; each becomes a row with a thumbnail, a
 registration box and an aircraft-type search box.
@@ -147,7 +147,7 @@ registration box and an aircraft-type search box.
   passcode keeps strangers out, but it does not prove which contributor is uploading.
   "Remember me on this device" keeps both in the browser so they are entered once.
   The names and a salted scrypt hash of the passcode are in `contributors.json` in the
-  field store; the passcode itself is never stored.
+  upload store; the passcode itself is never stored.
 
   ```bash
   make contribute-passcode                 # set a new random passcode, printed once
@@ -158,8 +158,8 @@ registration box and an aircraft-type search box.
   cd src/app && uv run aeroid-contributors remove sunny
   ```
 
-  The commands act on wherever `AEROID_FIELD_URI` points, so prefix them with
-  `AEROID_FIELD_URI=gs://ac215-aeroid-data/field` to manage the deployed list.
+  The commands act on wherever `AEROID_2026_URI` points, so prefix them with
+  `AEROID_2026_URI=gs://ac215-aeroid-data/aeroid_2026` to manage the deployed list.
 - **Aircraft type** is searched by typing but can only be saved as one of the 100
   FGVC-Aircraft variants, or "Other / not listed" with the type typed out. `A333`,
   `330-300` and `A330-343` all find *Airbus A330-300*. The extra search names are in
@@ -173,7 +173,7 @@ registration box and an aircraft-type search box.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `AEROID_FIELD_URI` | `<data dir>/field` | Where uploads and `contributors.json` are stored: a local folder or `gs://bucket/prefix` |
+| `AEROID_2026_URI` | `<data dir>/aeroid_2026` | Where uploads and `contributors.json` are stored: a local folder or `gs://bucket/prefix` |
 
 | Method | Path | Description |
 |---|---|---|
@@ -187,8 +187,8 @@ registration box and an aircraft-type search box.
 The last three need the shared passcode in the `X-Contribute-Passcode` header; the upload also
 needs `X-Contribute-Name`, which must be a name on the list.
 
-Turn the uploads into FGVC-style label files with `make field-convert`
-(see the [data pipeline README](../data_pipeline/README.md#field-dataset)).
+Turn the uploads into FGVC-style label files with `make convert-2026`
+(see the [data pipeline README](../data_pipeline/README.md#aeroid-2026-dataset)).
 
 ## Run locally
 

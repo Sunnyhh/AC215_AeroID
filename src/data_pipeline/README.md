@@ -68,17 +68,17 @@ bootstraps it through checksum-verified ingestion, then uploads `raw/` with
 | `AEROID_DATA_DIR` | Default local data root or `gs://bucket/prefix` |
 | `AEROID_CACHE_DIR` | Default local GCS cache; otherwise `/tmp/aeroid-data` on Linux |
 
-## Field dataset
+## AeroID 2026 dataset
 
-`field-convert` turns the photos uploaded through the app's `/contribute` page into a dataset
+`convert-2026` turns the photos uploaded through the app's `/contribute` page into a dataset
 with the same layout and label files as FGVC-Aircraft:
 
 ```bash
-make field-convert                                                # data/field/uploads -> data/field/v1
-uv run aeroid-data-pipeline --data-dir gs://ac215-aeroid-data field-convert   # same, in the bucket
+make convert-2026                                                # data/aeroid_2026/uploads -> data/aeroid_2026/v1
+uv run aeroid-data-pipeline --data-dir gs://ac215-aeroid-data convert-2026   # same, in the bucket
 ```
 
-Output under `data/field/v1/`:
+Output under `data/aeroid_2026/v1/`:
 
 | File | Line format |
 |---|---|
@@ -91,7 +91,7 @@ Output under `data/field/v1/`:
 | `manifest.csv` | the FGVC manifest columns plus registration, legibility, photographer |
 | `DATASET_VERSION.json` | version id derived from the manifest |
 
-`torchvision.datasets.FGVCAircraft(root="data/field/v1", split="test")` reads it directly, which
+`torchvision.datasets.FGVCAircraft(root="data/aeroid_2026/v1", split="test")` reads it directly, which
 is why the folder keeps the name `fgvc-aircraft-2013b`. All photos are in the `test` split.
 Photos labelled "other" are outside FGVC's 100 variants: they are copied and listed in
 `manifest.csv` and the registration file, but not in the variant files. The command stops with

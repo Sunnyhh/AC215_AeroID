@@ -15,16 +15,16 @@ PASSCODE = "test-shared-passcode"
 
 
 @pytest.fixture(autouse=True)
-def field_dir(tmp_path, monkeypatch):
-    """Each test gets an empty local field store with a passcode and two contributors."""
+def uploads_dir(tmp_path, monkeypatch):
+    """Each test gets an empty local upload store with a passcode and two contributors."""
     monkeypatch.setenv("AEROID_DATA_DIR", str(tmp_path))
-    monkeypatch.delenv("AEROID_FIELD_URI", raising=False)
+    monkeypatch.delenv("AEROID_2026_URI", raising=False)
     storage._store_for.cache_clear()
     contributors.clear_cache()
     contributors.set_passcode(PASSCODE)
     contributors.add("sunny")
     contributors.add("allen")
-    yield tmp_path / "field" / "uploads"
+    yield tmp_path / "aeroid_2026" / "uploads"
     storage._store_for.cache_clear()
     contributors.clear_cache()
 
@@ -94,7 +94,7 @@ def test_registration_lookup():
 
 
 # ---------- Uploads ----------
-def test_upload_saves_original_and_record(field_dir):
+def test_upload_saves_original_and_record(uploads_dir):
     data = photo()
     r = upload(data)
     assert r.status_code == 200
@@ -102,32 +102,32 @@ def test_upload_saves_original_and_record(field_dir):
     digest = hashlib.sha256(data).hexdigest()
     assert body == {"image_id": "f" + digest[:8], "duplicate": False,
                     "registration": "G-EUPT", "variant": "A319", "warnings": []}
-    assert (field_dir / f"{body['image_id']}.jpg").read_bytes() == data  # untouched original
-    record = json.loads((field_dir / f"{body['image_id']}.json").read_text())
+    assert (uploads_dir / f"{body['image_id']}.jpg").read_bytes() == data  # untouched original
+    record = json.loads((uploads_dir / f"{body['image_id']}.json").read_text())
     assert record["original_filename"] == "DSC_0412.jpg"
     assert record["sha256"] == digest and (record["width"], record["height"]) == (640, 480)
     assert record["reg_legible"] == "yes" and record["reg_recognised"] is True
     assert record["photographer"] == "sunny" and record["other_type"] is None
 
 
-def test_same_photo_gets_same_id_and_updates_label(field_dir):
+def test_same_photo_gets_same_id_and_updates_label(uploads_dir):
     first = upload(variant="A319").json()
     second = upload(variant="A320", name="renamed.jpg").json()
     assert second["image_id"] == first["image_id"] and second["duplicate"] is True
-    assert len(list(field_dir.glob("*.json"))) == 1
-    assert json.loads((field_dir / f"{first['image_id']}.json").read_text())["variant"] == "A320"
+    assert len(list(uploads_dir.glob("*.json"))) == 1
+    assert json.loads((uploads_dir / f"{first['image_id']}.json").read_text())["variant"] == "A320"
 
 
-def test_no_registration_and_other_type(field_dir):
+def test_no_registration_and_other_type(uploads_dir):
     r = upload(registration="", variant="other", other_type="A320neo")
-    record = json.loads((field_dir / f"{r.json()['image_id']}.json").read_text())
+    record = json.loads((uploads_dir / f"{r.json()['image_id']}.json").read_text())
     assert record["registration"] is None and record["reg_legible"] == "no"
     assert record["variant"] == "other" and record["other_type"] == "A320neo"
 
 
-def test_png_keeps_its_extension(field_dir):
+def test_png_keeps_its_extension(uploads_dir):
     r = upload(photo(fmt="PNG"), name="shot.png", content_type="image/png")
-    assert (field_dir / f"{r.json()['image_id']}.png").is_file()
+    assert (uploads_dir / f"{r.json()['image_id']}.png").is_file()
 
 
 @pytest.mark.parametrize("fields, status", [
@@ -136,12 +136,12 @@ def test_png_keeps_its_extension(field_dir):
     ({"registration": "G_EUPT"}, 422),
     ({"reg_legible": "no"}, 422),              # contradicts a typed registration
 ])
-def test_bad_labels_are_rejected(field_dir, fields, status):
+def test_bad_labels_are_rejected(uploads_dir, fields, status):
     assert upload(**fields).status_code == status
-    assert not list(field_dir.glob("*"))
+    assert not list(uploads_dir.glob("*"))
 
 
-def test_bad_files_are_rejected(field_dir, monkeypatch):
+def test_bad_files_are_rejected(uploads_dir, monkeypatch):
     assert upload(b"not an image").status_code == 400
     assert upload(b"").status_code == 400
     gif = io.BytesIO()
@@ -149,7 +149,7 @@ def test_bad_files_are_rejected(field_dir, monkeypatch):
     assert upload(gif.getvalue(), name="a.gif", content_type="image/gif").status_code == 415
     monkeypatch.setattr("aeroid_app.contribute.MAX_UPLOAD_BYTES", 100)
     assert upload().status_code == 413
-    assert not list(field_dir.glob("*"))
+    assert not list(uploads_dir.glob("*"))
 
 
 def test_known_registrations_and_conflict_warning():
@@ -169,27 +169,27 @@ def test_known_registrations_survive_restart():
 
 
 # ---------- Shared passcode and name list ----------
-def test_name_comes_from_the_list(field_dir):
+def test_name_comes_from_the_list(uploads_dir):
     """Nobody types a name: it is picked from the list, so it is always spelled the same."""
     assert client.get("/contribute/names", headers=signed()).json() == {"names": ["allen", "sunny"]}
     r = upload(headers=signed("allen"), photographer="Someone Else")  # a typed name is ignored
-    record = json.loads((field_dir / f"{r.json()['image_id']}.json").read_text())
+    record = json.loads((uploads_dir / f"{r.json()['image_id']}.json").read_text())
     assert record["photographer"] == "allen"
 
 
 @pytest.mark.parametrize("who", ["Sunny", "SUNNY", "sunny ", "stranger", ""])
-def test_name_not_on_the_list_is_refused(field_dir, who):
+def test_name_not_on_the_list_is_refused(uploads_dir, who):
     assert upload(headers=signed(who)).status_code == 403
-    assert not list(field_dir.glob("*"))
+    assert not list(uploads_dir.glob("*"))
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-Contribute-Name": "sunny"},
                                      {"X-Contribute-Passcode": "wrong", "X-Contribute-Name": "sunny"}])
-def test_wrong_passcode_is_refused_everywhere(field_dir, headers):
+def test_wrong_passcode_is_refused_everywhere(uploads_dir, headers):
     assert upload(headers=headers).status_code == 401
     assert client.get("/contribute/names", headers=headers).status_code == 401
     assert client.get("/contribute/registrations", headers=headers).status_code == 401
-    assert not list(field_dir.glob("*"))
+    assert not list(uploads_dir.glob("*"))
 
 
 def test_no_passcode_set_means_no_access(tmp_path, monkeypatch):
@@ -200,8 +200,8 @@ def test_no_passcode_set_means_no_access(tmp_path, monkeypatch):
     assert upload().status_code == 401
 
 
-def test_passcode_is_stored_only_as_a_salted_hash(field_dir):
-    stored = (field_dir.parent / "contributors.json").read_text()
+def test_passcode_is_stored_only_as_a_salted_hash(uploads_dir):
+    stored = (uploads_dir.parent / "contributors.json").read_text()
     data = json.loads(stored)
     assert data["names"] == ["allen", "sunny"] and set(data["passcode"]) == {"salt", "hash"}
     assert PASSCODE not in stored
@@ -293,16 +293,16 @@ class FakeBucket:
 
 
 def test_gcs_store_uses_the_same_layout(monkeypatch):
-    """With a gs:// AEROID_FIELD_URI the photo and record land under <prefix>/uploads/."""
+    """With a gs:// AEROID_2026_URI the photo and record land under <prefix>/uploads/."""
     from google.cloud import storage as gcs
 
     bucket = FakeBucket()
     monkeypatch.setattr(gcs, "Client", lambda: type("Client", (), {"bucket": lambda self, name: bucket})())
-    monkeypatch.setenv("AEROID_FIELD_URI", "gs://test-bucket/field")
+    monkeypatch.setenv("AEROID_2026_URI", "gs://test-bucket/aeroid_2026")
     contributors.set_passcode(PASSCODE)  # the passcode and name list live in the bucket too
     contributors.add("jeff")
     image_id = upload(headers=signed("jeff")).json()["image_id"]
-    assert sorted(bucket.objects) == ["field/contributors.json", f"field/uploads/{image_id}.jpg",
-                                      f"field/uploads/{image_id}.json"]
+    assert sorted(bucket.objects) == ["aeroid_2026/contributors.json", f"aeroid_2026/uploads/{image_id}.jpg",
+                                      f"aeroid_2026/uploads/{image_id}.json"]
     storage._store_for.cache_clear()
     assert client.get("/contribute/registrations", headers=signed("jeff")).json() == {"G-EUPT": "A319"}

@@ -7,7 +7,7 @@ types a name, so one person is always recorded under exactly one spelling.
 This suits a small group that trusts each other: the passcode keeps strangers out,
 but anyone who knows it could pick another person's name.
 
-Both live in the field store as contributors.json (next to uploads/, never in git):
+Both live in the upload store as contributors.json (next to uploads/, never in git):
 
   {"names": ["allen", "sunny"],
    "passcode": {"salt": "<hex>", "hash": "<hex>"}}
@@ -15,7 +15,7 @@ Both live in the field store as contributors.json (next to uploads/, never in gi
 The passcode itself is not stored, only a salted scrypt hash, and it cannot be read
 back: set a new one if it is forgotten.
 
-Manage it from the command line (it follows AEROID_FIELD_URI, so the same commands
+Manage it from the command line (it follows AEROID_2026_URI, so the same commands
 work for the local folder and for the bucket):
 
   aeroid-contributors passcode             set a new random passcode and print it once
@@ -35,7 +35,7 @@ import re
 import secrets
 import time
 
-from aeroid_app.storage import field_root, get_store
+from aeroid_app.storage import store_root, get_store
 
 FILE = "contributors.json"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}")
@@ -54,7 +54,7 @@ def clear_cache() -> None:
 
 def load(fresh: bool = False) -> dict:
     """{"names": [...], "passcode": {...} or None}, cached briefly."""
-    key = field_root()
+    key = store_root()
     cached = _cache.get(key)
     if cached and not fresh and time.monotonic() - cached[0] < CACHE_SECONDS:
         return cached[1]
