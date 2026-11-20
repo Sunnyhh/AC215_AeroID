@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 aeroid-app = "aeroid_app:main"
+aeroid-contributors = "aeroid_app.contributors:main"
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]

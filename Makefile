@@ -1,7 +1,8 @@
 # AeroID convenience targets. All run from the repository root.
 .PHONY: help build run pipeline train app logs evidence clean-processed \
         gcp-build-model-gpu vertex-train vertex-jobs vertex-logs vertex-eval \
-        gcp-build-data-pipeline vertex-pipeline vertex-pipeline-compile test-pipeline
+        gcp-build-data-pipeline vertex-pipeline vertex-pipeline-compile test-pipeline \
+        field-convert test-app contributor contribute-passcode
 
 # ---- GCP settings (override on the command line: make vertex-train TAG=v3) ----
 PROJECT ?= ac215-aeroid
@@ -30,6 +31,10 @@ help:
 	@echo "  make pipeline   run only the data pipeline container"
 	@echo "  make train      full baseline training in the model container (EPOCHS=30 LIMIT=0)"
 	@echo "  make app        run the application container"
+	@echo "  make field-convert  build the FGVC-style dataset from photos uploaded at /contribute"
+	@echo "  make contribute-passcode      set a new shared passcode for /contribute and print it once"
+	@echo "  make contributor NAME=<name>  put a name on the /contribute contributor list"
+	@echo "  make test-app   run the application tests"
 	@echo "  make logs       show logs from the last compose run"
 	@echo "  make evidence   copy logs and output artifacts of the last run into docs/milestone2/"
 	@echo "Cloud (GCP project $(PROJECT), region $(REGION)):"
@@ -58,6 +63,21 @@ train:
 
 app:
 	docker compose --profile app up --build app
+
+# Contributed photos (data/field/uploads) -> data/field/v1 in the FGVC-Aircraft layout.
+field-convert:
+	$(UV) run --project src/data_pipeline --locked aeroid-data-pipeline field-convert
+
+# Add ARGS=--choose to type your own passcode instead of getting a random one.
+contribute-passcode:
+	$(UV) run --project src/app --locked aeroid-contributors passcode $(ARGS)
+
+contributor:
+	@test -n "$(NAME)" || { echo "usage: make contributor NAME=<name>"; exit 1; }
+	$(UV) run --project src/app --locked aeroid-contributors add "$(NAME)"
+
+test-app:
+	$(UV) run --directory src/app --locked pytest
 
 logs:
 	docker compose logs --no-color --timestamps

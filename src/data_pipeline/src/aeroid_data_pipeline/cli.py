@@ -1,4 +1,4 @@
-"""Command-line entry point: `aeroid-data-pipeline {ingest|preprocess|run}`."""
+"""Command-line entry point: `aeroid-data-pipeline {ingest|preprocess|run|field-convert}`."""
 
 import argparse
 import hashlib
@@ -15,6 +15,7 @@ from aeroid_data_pipeline.common import (
     count_images,
     default_data_dir,
 )
+from aeroid_data_pipeline.field import field_convert
 from aeroid_data_pipeline.ingest import ingest
 from aeroid_data_pipeline.preprocess import preprocess
 
@@ -59,7 +60,27 @@ def build_parser() -> argparse.ArgumentParser:
     add_ingest_args(p_run)
     add_preprocess_args(p_run)
     p_run.add_argument("--force", action="store_true", help="Redo both stages")
+
+    p_field = sub.add_parser(
+        "field-convert",
+        help="Build the FGVC-style dataset from contributed photos in <data-dir>/field/uploads")
+    p_field.add_argument("--version", default="v1",
+                         help="Output folder under <data-dir>/field (default v1)")
     return parser
+
+
+def run_field_cloud(args) -> None:
+    """Copy the uploads from GCS, convert locally, publish the dataset back."""
+    bucket, prefix = gcs.split_uri(args.data_dir)
+    root = f"gs://{bucket}" + (f"/{prefix}" if prefix else "") + "/field"
+    cache_key = hashlib.sha256(root.encode()).hexdigest()[:16]
+    field_dir = args.cache_dir / cache_key
+    try:
+        gcs.download_prefix(f"{root}/uploads", field_dir / "uploads")
+    except gcs.EmptyPrefixError:
+        raise SystemExit(f"no uploads found at {root}/uploads") from None
+    field_convert(field_dir, version=args.version)
+    gcs.upload_dir(field_dir / args.version, f"{root}/{args.version}")
 
 
 def run_cloud(args) -> None:
@@ -104,11 +125,17 @@ def main(argv=None) -> None:
             gcs.split_uri(args.data_dir)
         except ValueError as exc:
             parser.error(str(exc))
-        run_cloud(args)
+        if args.command == "field-convert":
+            run_field_cloud(args)
+        else:
+            run_cloud(args)
         return
     if args.data_dir.startswith("gs:"):
         parser.error("GCS data roots must start with gs://")
     args.data_dir = Path(args.data_dir).expanduser()
+    if args.command == "field-convert":
+        field_convert(args.data_dir / "field", version=args.version)
+        return
     if args.command in ("ingest", "run"):
         ingest(args.data_dir, archive=args.archive, download=args.download, force=args.force)
     if args.command in ("preprocess", "run"):

@@ -5,12 +5,10 @@ lookup and the LLM call are not connected yet, so those fields are null and the 
 answer is the ViT's. When no trained run is available, /predict falls back to the MS2
 stub (is_stub = true). The response shape (the "contract") is unchanged since MS2.
 
-Monitoring: every request writes one JSON line to stdout (see log_event). On Cloud Run
+Monitoring: every request writes one JSON line to stdout (see log.py). On Cloud Run
 these lines go to Cloud Logging automatically, with severity and searchable fields.
 """
 
-import json
-import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,18 +18,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from aeroid_app import contribute
+from aeroid_app.log import log_event
 from aeroid_app.model import get_predictor
 
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
-
-
-def log_event(message: str, severity: str = "INFO", **fields) -> None:
-    """One structured log line. Cloud Logging reads `severity` and `message` from the
-    JSON and stores the other fields as jsonPayload.<field>, so they can be filtered."""
-    print(json.dumps({"severity": severity, "message": message, **fields}), file=sys.stdout, flush=True)
 
 
 @asynccontextmanager
@@ -48,6 +42,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AeroID API", version="0.2.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(contribute.router)  # /contribute: labelled photo uploads (see contribute.py)
 
 
 # ---------- Response contract ----------

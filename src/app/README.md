@@ -134,6 +134,62 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 Use `severity>=WARNING` instead of the `message` line to see only problems. Request counts,
 latency and instance counts are on the service's **Metrics** tab in the Cloud Run console.
 
+## Contribute portal
+
+`/contribute` collects the team's own aircraft photos, with labels, for the field dataset.
+It is not linked from the main page; share the address with contributors directly.
+After signing in, drop any number of photos; each becomes a row with a thumbnail, a
+registration box and an aircraft-type search box.
+
+- **Sign-in** is one shared passcode for the group plus a fixed list of names. A contributor
+  enters the passcode and picks their name; nobody types a name, so every upload by one
+  person carries the same spelling. This suits a small group that trusts each other: the
+  passcode keeps strangers out, but it does not prove which contributor is uploading.
+  "Remember me on this device" keeps both in the browser so they are entered once.
+  The names and a salted scrypt hash of the passcode are in `contributors.json` in the
+  field store; the passcode itself is never stored.
+
+  ```bash
+  make contribute-passcode                 # set a new random passcode, printed once
+  make contribute-passcode ARGS=--choose   # or type your own
+  make contributor NAME="Sunny Li"         # put a name on the list
+  cd src/app && uv run aeroid-contributors add "Allen Xu" "Jeff Dai"   # or several at once
+  cd src/app && uv run aeroid-contributors list
+  cd src/app && uv run aeroid-contributors remove sunny
+  ```
+
+  The commands act on wherever `AEROID_FIELD_URI` points, so prefix them with
+  `AEROID_FIELD_URI=gs://ac215-aeroid-data/field` to manage the deployed list.
+- **Aircraft type** is searched by typing but can only be saved as one of the 100
+  FGVC-Aircraft variants, or "Other / not listed" with the type typed out. `A333`,
+  `330-300` and `A330-343` all find *Airbus A330-300*. The extra search names are in
+  [`aliases.json`](src/aeroid_app/aliases.json) and can be edited freely.
+- **Registration** is stored in one form: `g eupt` and `GEUPT` become `G-EUPT`, `n123ab`
+  becomes `N123AB`. The rules and the country prefix table are in
+  [`registration.py`](src/aeroid_app/registration.py). An unknown pattern is saved with a warning.
+- **Each photo** is stored untouched as `uploads/<image_id>.<ext>` next to
+  `uploads/<image_id>.json`. The id is `f` plus the first 8 hex digits of the file's SHA-256,
+  so uploading the same photo again updates its label instead of adding a copy.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AEROID_FIELD_URI` | `<data dir>/field` | Where uploads and `contributors.json` are stored: a local folder or `gs://bucket/prefix` |
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/contribute` | The page |
+| GET | `/contribute/config` | Aircraft types for the search box, upload limit |
+| GET | `/contribute/registration?value=` | A typed registration in its stored form |
+| GET | `/contribute/names` | The contributor names to pick from |
+| GET | `/contribute/registrations` | Registrations saved so far and their aircraft type |
+| POST | `/contribute` | One photo (JPEG, PNG or WebP, up to 30 MB) and its labels |
+
+The last three need the shared passcode in the `X-Contribute-Passcode` header; the upload also
+needs `X-Contribute-Name`, which must be a name on the list.
+
+Turn the uploads into FGVC-style label files with `make field-convert`
+(see the [data pipeline README](../data_pipeline/README.md#field-dataset)).
+
 ## Run locally
 
 ```bash
