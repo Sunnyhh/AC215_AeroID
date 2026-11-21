@@ -51,15 +51,21 @@ gcloud config set project ac215-aeroid
 
 ### One-time setup
 
-The service runs as its own service account that can only **read** the data bucket
-(least privilege; no key files are created).
+The service runs as its own service account (no key files are created). It reads the model
+and manifest from the data bucket, and the contribute portal writes uploads to it.
 
 ```bash
 gcloud iam service-accounts create aeroid-app --display-name="AeroID Cloud Run app"
 gcloud storage buckets add-iam-policy-binding gs://ac215-aeroid-data \
   --member="serviceAccount:aeroid-app@ac215-aeroid.iam.gserviceaccount.com" \
   --role="roles/storage.objectViewer"
+# Contribute portal: create and overwrite objects (a re-upload replaces the label record).
+gcloud storage buckets add-iam-policy-binding gs://ac215-aeroid-data \
+  --member="serviceAccount:aeroid-app@ac215-aeroid.iam.gserviceaccount.com" \
+  --role="roles/storage.objectUser"
 ```
+
+`objectUser` covers the whole bucket; the portal code only writes under `aeroid_2026/`.
 
 ### Build the image (Cloud Build)
 
@@ -69,18 +75,20 @@ and tests out of the upload.
 
 ```bash
 cd src/app
-gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v1 .
-# -> us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v1
+gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v3 .
+# -> us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v3
 ```
+
+Deployed tags: `v1` (MS3), `v2` (contribute portal), `v3` (portal with the extra aircraft types).
 
 ### Deploy
 
 ```bash
 gcloud run deploy aeroid-app \
-  --image=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v1 \
+  --image=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v3 \
   --region=us-central1 \
   --service-account=aeroid-app@ac215-aeroid.iam.gserviceaccount.com \
-  --set-env-vars=AEROID_MODEL_URI=gs://ac215-aeroid-data/runs/vit-s16-384-box-strong-e30,AEROID_MANIFEST_URI=gs://ac215-aeroid-data/processed/manifest.csv \
+  --set-env-vars=AEROID_MODEL_URI=gs://ac215-aeroid-data/runs/vit-s16-384-box-strong-e30,AEROID_MANIFEST_URI=gs://ac215-aeroid-data/processed/manifest.csv,AEROID_2026_URI=gs://ac215-aeroid-data/aeroid_2026 \
   --memory=2Gi --cpu=2 --port=8000 \
   --min-instances=0 --max-instances=2 \
   --allow-unauthenticated
@@ -93,10 +101,13 @@ gcloud run deploy aeroid-app \
 | `--max-instances=2` | cap | Limits cost |
 | `--allow-unauthenticated` | public | Teaching staff can call it without credentials |
 | `AEROID_MODEL_URI` | run folder in GCS | Which trained model to serve |
+| `AEROID_2026_URI` | folder in GCS | Where the contribute portal stores uploads and the contributor list |
 
 ### Redeploy
 
-* **New code:** build with a new tag (`_TAG=v2`), then rerun `gcloud run deploy` with `--image=…/app:v2`.
+* **New code:** build with a new tag (`_TAG=v4`), wait for `STATUS: SUCCESS`, then
+  `gcloud run deploy aeroid-app --image=…/app:v4 --region=us-central1`. Settings carry over
+  from the last revision, so only the image needs to be given.
 * **New model, same code:** no rebuild; change only the setting:
   `gcloud run services update aeroid-app --region=us-central1 --update-env-vars=AEROID_MODEL_URI=gs://ac215-aeroid-data/runs/<new-run>`
 * Each deploy creates a new **revision** (`aeroid-app-0000N`). If the new model fails to load, the
@@ -133,6 +144,72 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 
 Use `severity>=WARNING` instead of the `message` line to see only problems. Request counts,
 latency and instance counts are on the service's **Metrics** tab in the Cloud Run console.
+
+## Contribute portal
+
+`/contribute` collects the team's own aircraft photos, with labels, for the AeroID 2026 dataset.
+It is not linked from the main page; share the address with contributors directly.
+After signing in, drop any number of photos; each becomes a row with a thumbnail, a
+registration box and an aircraft-type search box.
+
+- **Sign-in** is one shared passcode for the group plus a fixed list of names. A contributor
+  enters the passcode and picks their name; nobody types a name, so every upload by one
+  person carries the same spelling. This suits a small group that trusts each other: the
+  passcode keeps strangers out, but it does not prove which contributor is uploading.
+  "Remember me on this device" keeps both in the browser so they are entered once.
+  The names and a salted scrypt hash of the passcode are in `contributors.json` in the
+  upload store; the passcode itself is never stored.
+
+  ```bash
+  make contribute-passcode                 # set a new random passcode, printed once
+  make contribute-passcode ARGS=--choose   # or type your own
+  make contributor NAME="Sunny Li"         # put a name on the list
+  cd src/app && uv run aeroid-contributors add "Allen Xu" "Jeff Dai"   # or several at once
+  cd src/app && uv run aeroid-contributors list
+  cd src/app && uv run aeroid-contributors remove sunny
+  ```
+
+  The commands act on wherever `AEROID_2026_URI` points, so prefix them with
+  `AEROID_2026_URI=gs://ac215-aeroid-data/aeroid_2026` to manage the deployed list.
+- **Aircraft type** is searched by typing but can only be saved as a listed type, or
+  "Other / not listed" with the type typed out. The list is the 100 FGVC-Aircraft variants
+  plus the types in [`extra_classes.json`](src/aeroid_app/extra_classes.json), which FGVC
+  (2013) does not have: newer airliners (787, A350, A220, 737 MAX, A320neo family, A330neo,
+  747-8I, E175, E190-E2, Dash 8-400, C919 and others) and finer variants (777-200ER,
+  777-200LR, 777-300ER, 767-300ER, 737-900ER, freighters such as 777F and 767-300F,
+  ATR 72-600, MD-82). Names are the manufacturer's variant names, as Planespotters writes
+  them; airline customer codes (777-367ER) and engine codes (A350-941) are never stored.
+  Business jets, military and light aircraft outside FGVC go under "Other".
+  Each extra type names the FGVC class it falls under (`fgvc_variant`, such as 777-300 for
+  777-300ER) or `null` when FGVC has none. To add a type, add it to that file and to the
+  identical copy in `src/data_pipeline/src/aeroid_data_pipeline/`. `A333`, `330-300` and
+  `A330-343` all find *Airbus A330-300*. The extra search names are in
+  [`aliases.json`](src/aeroid_app/aliases.json) and can be edited freely.
+- **Registration** is stored in one form: `g eupt` and `GEUPT` become `G-EUPT`, `n123ab`
+  becomes `N123AB`. The rules and the country prefix table are in
+  [`registration.py`](src/aeroid_app/registration.py). An unknown pattern is saved with a warning.
+- **Each photo** is stored untouched as `uploads/<image_id>.<ext>` next to
+  `uploads/<image_id>.json`. The id is `f` plus the first 8 hex digits of the file's SHA-256,
+  so uploading the same photo again updates its label instead of adding a copy.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AEROID_2026_URI` | `<data dir>/aeroid_2026` | Where uploads and `contributors.json` are stored: a local folder or `gs://bucket/prefix` |
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/contribute` | The page |
+| GET | `/contribute/config` | Aircraft types for the search box, upload limit |
+| GET | `/contribute/registration?value=` | A typed registration in its stored form |
+| GET | `/contribute/names` | The contributor names to pick from |
+| GET | `/contribute/registrations` | Registrations saved so far and their aircraft type |
+| POST | `/contribute` | One photo (JPEG, PNG or WebP, up to 30 MB) and its labels |
+
+The last three need the shared passcode in the `X-Contribute-Passcode` header; the upload also
+needs `X-Contribute-Name`, which must be a name on the list.
+
+Turn the uploads into FGVC-style label files with `make convert-2026`
+(see the [data pipeline README](../data_pipeline/README.md#aeroid-2026-dataset)).
 
 ## Run locally
 

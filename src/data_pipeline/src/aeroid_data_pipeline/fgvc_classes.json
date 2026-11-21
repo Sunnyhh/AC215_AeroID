@@ -1,0 +1,608 @@
+{
+ "variants": [
+  {
+   "variant": "707-320",
+   "family": "Boeing 707",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "727-200",
+   "family": "Boeing 727",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-200",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-300",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-400",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-500",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-600",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-700",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-800",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "737-900",
+   "family": "Boeing 737",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "747-100",
+   "family": "Boeing 747",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "747-200",
+   "family": "Boeing 747",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "747-300",
+   "family": "Boeing 747",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "747-400",
+   "family": "Boeing 747",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "757-200",
+   "family": "Boeing 757",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "757-300",
+   "family": "Boeing 757",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "767-200",
+   "family": "Boeing 767",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "767-300",
+   "family": "Boeing 767",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "767-400",
+   "family": "Boeing 767",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "777-200",
+   "family": "Boeing 777",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "777-300",
+   "family": "Boeing 777",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "A300B4",
+   "family": "A300",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A310",
+   "family": "A310",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A318",
+   "family": "A320",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A319",
+   "family": "A320",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A320",
+   "family": "A320",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A321",
+   "family": "A320",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A330-200",
+   "family": "A330",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A330-300",
+   "family": "A330",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A340-200",
+   "family": "A340",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A340-300",
+   "family": "A340",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A340-500",
+   "family": "A340",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A340-600",
+   "family": "A340",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "A380",
+   "family": "A380",
+   "manufacturer": "Airbus"
+  },
+  {
+   "variant": "ATR-42",
+   "family": "ATR-42",
+   "manufacturer": "ATR"
+  },
+  {
+   "variant": "ATR-72",
+   "family": "ATR-72",
+   "manufacturer": "ATR"
+  },
+  {
+   "variant": "An-12",
+   "family": "An-12",
+   "manufacturer": "Antonov"
+  },
+  {
+   "variant": "BAE 146-200",
+   "family": "BAE 146",
+   "manufacturer": "British Aerospace"
+  },
+  {
+   "variant": "BAE 146-300",
+   "family": "BAE 146",
+   "manufacturer": "British Aerospace"
+  },
+  {
+   "variant": "BAE-125",
+   "family": "BAE-125",
+   "manufacturer": "British Aerospace"
+  },
+  {
+   "variant": "Beechcraft 1900",
+   "family": "Beechcraft 1900",
+   "manufacturer": "Beechcraft"
+  },
+  {
+   "variant": "Boeing 717",
+   "family": "Boeing 717",
+   "manufacturer": "Boeing"
+  },
+  {
+   "variant": "C-130",
+   "family": "C-130",
+   "manufacturer": "Lockheed Corporation"
+  },
+  {
+   "variant": "C-47",
+   "family": "C-47",
+   "manufacturer": "Douglas Aircraft Company"
+  },
+  {
+   "variant": "CRJ-200",
+   "family": "CRJ-200",
+   "manufacturer": "Canadair"
+  },
+  {
+   "variant": "CRJ-700",
+   "family": "CRJ-700",
+   "manufacturer": "Canadair"
+  },
+  {
+   "variant": "CRJ-900",
+   "family": "CRJ-700",
+   "manufacturer": "Canadair"
+  },
+  {
+   "variant": "Cessna 172",
+   "family": "Cessna 172",
+   "manufacturer": "Cessna"
+  },
+  {
+   "variant": "Cessna 208",
+   "family": "Cessna 208",
+   "manufacturer": "Cessna"
+  },
+  {
+   "variant": "Cessna 525",
+   "family": "Cessna Citation",
+   "manufacturer": "Cessna"
+  },
+  {
+   "variant": "Cessna 560",
+   "family": "Cessna Citation",
+   "manufacturer": "Cessna"
+  },
+  {
+   "variant": "Challenger 600",
+   "family": "Challenger 600",
+   "manufacturer": "Canadair"
+  },
+  {
+   "variant": "DC-10",
+   "family": "DC-10",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "DC-3",
+   "family": "DC-3",
+   "manufacturer": "Douglas Aircraft Company"
+  },
+  {
+   "variant": "DC-6",
+   "family": "DC-6",
+   "manufacturer": "Douglas Aircraft Company"
+  },
+  {
+   "variant": "DC-8",
+   "family": "DC-8",
+   "manufacturer": "Douglas Aircraft Company"
+  },
+  {
+   "variant": "DC-9-30",
+   "family": "DC-9",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "DH-82",
+   "family": "DH-82",
+   "manufacturer": "de Havilland"
+  },
+  {
+   "variant": "DHC-1",
+   "family": "DHC-1",
+   "manufacturer": "de Havilland"
+  },
+  {
+   "variant": "DHC-6",
+   "family": "DHC-6",
+   "manufacturer": "de Havilland"
+  },
+  {
+   "variant": "DHC-8-100",
+   "family": "Dash 8",
+   "manufacturer": "de Havilland"
+  },
+  {
+   "variant": "DHC-8-300",
+   "family": "Dash 8",
+   "manufacturer": "de Havilland"
+  },
+  {
+   "variant": "DR-400",
+   "family": "DR-400",
+   "manufacturer": "Robin"
+  },
+  {
+   "variant": "Dornier 328",
+   "family": "Dornier 328",
+   "manufacturer": "Dornier"
+  },
+  {
+   "variant": "E-170",
+   "family": "Embraer E-Jet",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "E-190",
+   "family": "Embraer E-Jet",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "E-195",
+   "family": "Embraer E-Jet",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "EMB-120",
+   "family": "EMB-120",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "ERJ 135",
+   "family": "Embraer ERJ 145",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "ERJ 145",
+   "family": "Embraer ERJ 145",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "Embraer Legacy 600",
+   "family": "Embraer Legacy 600",
+   "manufacturer": "Embraer"
+  },
+  {
+   "variant": "Eurofighter Typhoon",
+   "family": "Eurofighter Typhoon",
+   "manufacturer": "Eurofighter"
+  },
+  {
+   "variant": "F-16A/B",
+   "family": "F-16",
+   "manufacturer": "Lockheed Martin"
+  },
+  {
+   "variant": "F/A-18",
+   "family": "F/A-18",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "Falcon 2000",
+   "family": "Falcon 2000",
+   "manufacturer": "Dassault Aviation"
+  },
+  {
+   "variant": "Falcon 900",
+   "family": "Falcon 900",
+   "manufacturer": "Dassault Aviation"
+  },
+  {
+   "variant": "Fokker 100",
+   "family": "Fokker 100",
+   "manufacturer": "Fokker"
+  },
+  {
+   "variant": "Fokker 50",
+   "family": "Fokker 50",
+   "manufacturer": "Fokker"
+  },
+  {
+   "variant": "Fokker 70",
+   "family": "Fokker 70",
+   "manufacturer": "Fokker"
+  },
+  {
+   "variant": "Global Express",
+   "family": "Global Express",
+   "manufacturer": "Bombardier Aerospace"
+  },
+  {
+   "variant": "Gulfstream IV",
+   "family": "Gulfstream",
+   "manufacturer": "Gulfstream Aerospace"
+  },
+  {
+   "variant": "Gulfstream V",
+   "family": "Gulfstream",
+   "manufacturer": "Gulfstream Aerospace"
+  },
+  {
+   "variant": "Hawk T1",
+   "family": "Hawk T1",
+   "manufacturer": "British Aerospace"
+  },
+  {
+   "variant": "Il-76",
+   "family": "Il-76",
+   "manufacturer": "Ilyushin"
+  },
+  {
+   "variant": "L-1011",
+   "family": "L-1011",
+   "manufacturer": "Lockheed Corporation"
+  },
+  {
+   "variant": "MD-11",
+   "family": "MD-11",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "MD-80",
+   "family": "MD-80",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "MD-87",
+   "family": "MD-80",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "MD-90",
+   "family": "MD-90",
+   "manufacturer": "McDonnell Douglas"
+  },
+  {
+   "variant": "Metroliner",
+   "family": "Metroliner",
+   "manufacturer": "Fairchild"
+  },
+  {
+   "variant": "Model B200",
+   "family": "King Air",
+   "manufacturer": "Beechcraft"
+  },
+  {
+   "variant": "PA-28",
+   "family": "PA-28",
+   "manufacturer": "Piper"
+  },
+  {
+   "variant": "SR-20",
+   "family": "SR-20",
+   "manufacturer": "Cirrus Aircraft"
+  },
+  {
+   "variant": "Saab 2000",
+   "family": "Saab 2000",
+   "manufacturer": "Saab"
+  },
+  {
+   "variant": "Saab 340",
+   "family": "Saab 340",
+   "manufacturer": "Saab"
+  },
+  {
+   "variant": "Spitfire",
+   "family": "Spitfire",
+   "manufacturer": "Supermarine"
+  },
+  {
+   "variant": "Tornado",
+   "family": "Tornado",
+   "manufacturer": "Panavia"
+  },
+  {
+   "variant": "Tu-134",
+   "family": "Tu-134",
+   "manufacturer": "Tupolev"
+  },
+  {
+   "variant": "Tu-154",
+   "family": "Tu-154",
+   "manufacturer": "Tupolev"
+  },
+  {
+   "variant": "Yak-42",
+   "family": "Yak-42",
+   "manufacturer": "Yakovlev"
+  }
+ ],
+ "families": [
+  "A300",
+  "A310",
+  "A320",
+  "A330",
+  "A340",
+  "A380",
+  "ATR-42",
+  "ATR-72",
+  "An-12",
+  "BAE 146",
+  "BAE-125",
+  "Beechcraft 1900",
+  "Boeing 707",
+  "Boeing 717",
+  "Boeing 727",
+  "Boeing 737",
+  "Boeing 747",
+  "Boeing 757",
+  "Boeing 767",
+  "Boeing 777",
+  "C-130",
+  "C-47",
+  "CRJ-200",
+  "CRJ-700",
+  "Cessna 172",
+  "Cessna 208",
+  "Cessna Citation",
+  "Challenger 600",
+  "DC-10",
+  "DC-3",
+  "DC-6",
+  "DC-8",
+  "DC-9",
+  "DH-82",
+  "DHC-1",
+  "DHC-6",
+  "DR-400",
+  "Dash 8",
+  "Dornier 328",
+  "EMB-120",
+  "Embraer E-Jet",
+  "Embraer ERJ 145",
+  "Embraer Legacy 600",
+  "Eurofighter Typhoon",
+  "F-16",
+  "F/A-18",
+  "Falcon 2000",
+  "Falcon 900",
+  "Fokker 100",
+  "Fokker 50",
+  "Fokker 70",
+  "Global Express",
+  "Gulfstream",
+  "Hawk T1",
+  "Il-76",
+  "King Air",
+  "L-1011",
+  "MD-11",
+  "MD-80",
+  "MD-90",
+  "Metroliner",
+  "PA-28",
+  "SR-20",
+  "Saab 2000",
+  "Saab 340",
+  "Spitfire",
+  "Tornado",
+  "Tu-134",
+  "Tu-154",
+  "Yak-42"
+ ],
+ "manufacturers": [
+  "ATR",
+  "Airbus",
+  "Antonov",
+  "Beechcraft",
+  "Boeing",
+  "Bombardier Aerospace",
+  "British Aerospace",
+  "Canadair",
+  "Cessna",
+  "Cirrus Aircraft",
+  "Dassault Aviation",
+  "Dornier",
+  "Douglas Aircraft Company",
+  "Embraer",
+  "Eurofighter",
+  "Fairchild",
+  "Fokker",
+  "Gulfstream Aerospace",
+  "Ilyushin",
+  "Lockheed Corporation",
+  "Lockheed Martin",
+  "McDonnell Douglas",
+  "Panavia",
+  "Piper",
+  "Robin",
+  "Saab",
+  "Supermarine",
+  "Tupolev",
+  "Yakovlev",
+  "de Havilland"
+ ]
+}
