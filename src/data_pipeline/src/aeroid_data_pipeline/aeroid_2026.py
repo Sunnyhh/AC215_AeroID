@@ -11,6 +11,8 @@ Output:  <aeroid_2026>/<version>/fgvc-aircraft-2013b/data/
              images_box.txt                        "<image_id> xmin ymin xmax ymax"
              variants.txt, families.txt, manufacturers.txt   FGVC's class lists, unchanged
              images_registration_test.txt          "<image_id> <registration>" (not in FGVC)
+             variants_2026.txt                     FGVC's variants plus extra_classes.json
+             images_variant_2026.txt               "<image_id> <variant>" with the exact type
          <aeroid_2026>/<version>/manifest.csv            every photo, with the extra label fields
          <aeroid_2026>/<version>/DATASET_VERSION.json
 
@@ -18,11 +20,17 @@ The folder is named fgvc-aircraft-2013b because torchvision's FGVCAircraft loade
 looks for that name: FGVCAircraft(root=<aeroid_2026>/<version>, split="test") reads it as is.
 
 Rules:
-  * Every photo is in the test split. Nothing here is training data yet.
-  * Photos labelled "other" (aircraft outside FGVC's 100 variants) cannot appear in
-    the variant files, because the loader rejects unknown labels. They are still
-    copied, listed in manifest.csv with split "other", and listed in the registration
-    file when a registration is visible.
+  * Nothing here is training data yet. A photo's split says how it can be used:
+      test   an FGVC variant, or a finer type that falls under one (777-300ER is listed
+             as 777-300 in the FGVC files), so the current 100-class model can be scored.
+      new    a type from extra_classes.json that FGVC has no class for (787-9, A350-900).
+      other  typed in by hand as "other".
+  * The FGVC-style files hold only the test split, because the loader rejects labels it
+    does not know. "new" and "other" photos are still copied, listed in manifest.csv, and
+    listed in the registration file when a registration is visible.
+  * variants_2026.txt and images_variant_2026.txt carry the exact type of every "test"
+    and "new" photo: the label set for a model retrained beyond FGVC's 100 classes.
+  * extra_classes.json must stay identical to the copy in src/app.
   * The box is the whole frame until real boxes are annotated.
 """
 
@@ -50,23 +58,34 @@ DATASET_2026 = "aeroid_2026"
 UPLOADS = "uploads"
 OTHER = "other"
 SPLIT = "test"
+NEW = "new"
 EMPTY_SPLITS = ("train", "val", "trainval")  # written empty so tools that list every split still work
-COLUMNS_2026 = [*MANIFEST_COLUMNS, "registration", "reg_legible", "other_type",
+COLUMNS_2026 = [*MANIFEST_COLUMNS, "fgvc_variant", "registration", "reg_legible", "other_type",
                  "photographer", "original_filename", "sha256"]
 IMAGE_ID = re.compile(r"f[0-9a-f]{8}")
 REGISTRATION = re.compile(r"[0-9A-Z+-]{2,10}")
 
 
 def load_classes() -> dict:
-    """FGVC's class lists and the variant -> family / manufacturer mapping.
+    """FGVC's class lists, the variant -> family / manufacturer mapping, and the extra types.
 
     Bundled with the package (generated from FGVC's own label files), so converting
-    contributed photos does not need the 2.75 GB archive."""
-    data = json.loads((Path(__file__).parent / "fgvc_classes.json").read_text())
+    contributed photos does not need the 2.75 GB archive. "extra" maps each type in
+    extra_classes.json to (family, manufacturer, FGVC variant it falls under or None)."""
+    here = Path(__file__).parent
+    data = json.loads((here / "fgvc_classes.json").read_text())
+    parents = {row["variant"]: (row["family"], row["manufacturer"]) for row in data["variants"]}
+    extra = {}
+    for row in json.loads((here / "extra_classes.json").read_text()):
+        name, under = row["variant"], row["fgvc_variant"]
+        if name in parents or name in extra or name == OTHER:
+            raise ValueError(f"extra_classes.json repeats an existing type: {name}")
+        if under is not None and parents.get(under) != (row["family"], row["manufacturer"]):
+            raise ValueError(f"extra_classes.json: {name} does not match FGVC variant {under!r}")
+        extra[name] = (row["family"], row["manufacturer"], under)
     return {"variant": [row["variant"] for row in data["variants"]],
             "family": data["families"], "manufacturer": data["manufacturers"],
-            "parents": {row["variant"]: (row["family"], row["manufacturer"])
-                        for row in data["variants"]}}
+            "parents": parents, "extra": extra}
 
 
 def load_records(uploads: Path, classes: dict) -> list[dict]:
@@ -94,11 +113,15 @@ def load_records(uploads: Path, classes: dict) -> list[dict]:
         if variant == OTHER:
             if not record.get("other_type"):
                 problems.append(f"{image_id}: 'other' needs other_type")
-            family = manufacturer = OTHER
+            family = manufacturer = split = OTHER
+            fgvc_variant = ""
             kind = f"{OTHER}: {record.get('other_type')}"
         elif variant in classes["parents"]:
             family, manufacturer = classes["parents"][variant]
-            kind = variant
+            fgvc_variant, split, kind = variant, SPLIT, variant
+        elif variant in classes["extra"]:
+            family, manufacturer, under = classes["extra"][variant]
+            fgvc_variant, split, kind = under or "", SPLIT if under else NEW, variant
         else:
             problems.append(f"{image_id}: unknown variant {variant!r}")
             continue
@@ -109,8 +132,8 @@ def load_records(uploads: Path, classes: dict) -> list[dict]:
                 problems.append(f"{image_id}: malformed registration {registration!r}")
             types_by_registration.setdefault(registration, set()).add(kind)
 
-        rows.append({"image_id": image_id, "split": OTHER if variant == OTHER else SPLIT,
-                     "variant": variant, "family": family, "manufacturer": manufacturer,
+        rows.append({"image_id": image_id, "split": split, "variant": variant,
+                     "fgvc_variant": fgvc_variant, "family": family, "manufacturer": manufacturer,
                      "registration": registration or "",
                      "reg_legible": record.get("reg_legible", ""),
                      "other_type": record.get("other_type") or "",
@@ -170,7 +193,12 @@ def convert_2026(root_dir: Path, version: str = "v1", quality: int = 95) -> dict
         write_lines(name, classes[level])
     write_lines(f"images_{SPLIT}.txt", [row["image_id"] for row in listed])
     for level in LEVELS:
-        write_lines(f"images_{level}_{SPLIT}.txt", [f"{row['image_id']} {row[level]}" for row in listed])
+        # FGVC's files use FGVC's variant names; the exact type is in images_variant_2026.txt.
+        column = "fgvc_variant" if level == "variant" else level
+        write_lines(f"images_{level}_{SPLIT}.txt", [f"{row['image_id']} {row[column]}" for row in listed])
+    typed = [row for row in rows if row["split"] != OTHER]
+    write_lines("variants_2026.txt", sorted([*classes["variant"], *classes["extra"]]))
+    write_lines("images_variant_2026.txt", [f"{row['image_id']} {row['variant']}" for row in typed])
     for split in EMPTY_SPLITS:
         write_lines(f"images_{split}.txt", [])
         for level in LEVELS:
@@ -193,16 +221,19 @@ def convert_2026(root_dir: Path, version: str = "v1", quality: int = 95) -> dict
             f"{DATASET_2026}|{PIPELINE_VERSION}|{manifest_sha256}".encode()).hexdigest()[:12],
         "pipeline_version": PIPELINE_VERSION,
         "image_count": len(rows),
-        "split_counts": {SPLIT: len(listed), OTHER: len(rows) - len(listed)},
+        "split_counts": {SPLIT: len(listed), NEW: len(typed) - len(listed),
+                         OTHER: len(rows) - len(typed)},
         "with_registration": sum(bool(row["registration"]) for row in rows),
-        "variants_present": len({row["variant"] for row in listed}),
+        "variants_present": len({row["variant"] for row in typed}),
         "boxes": "whole frame",
         "manifest": manifest_path.name,
         "manifest_sha256": manifest_sha256,
         "created_at": utc_now(),
     }
     write_json(out_root / "DATASET_VERSION.json", version_record)
-    log.info("aeroid_2026 dataset %s: %d photos (%d in FGVC classes, %d other, %d with a registration) -> %s",
-             version_record["version_id"], len(rows), len(listed), len(rows) - len(listed),
+    log.info("aeroid_2026 dataset %s: %d photos (%d in FGVC classes, %d new types, %d other, "
+             "%d with a registration) -> %s",
+             version_record["version_id"], len(rows), len(listed), len(typed) - len(listed),
+             len(rows) - len(typed),
              version_record["with_registration"], out_root)
     return version_record

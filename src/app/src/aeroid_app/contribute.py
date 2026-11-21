@@ -1,7 +1,7 @@
 """Contribute portal: upload labelled aircraft photos for the AeroID 2026 dataset.
 
 A contributor drops photos on /contribute, picks the aircraft type from the 100
-FGVC-Aircraft variants (or "other"), types the registration, and uploads. Each photo
+FGVC-Aircraft variants plus the newer types in extra_classes.json (or "other"), types the registration, and uploads. Each photo
 is stored untouched next to a JSON label record (see storage.py). The data pipeline's
 `convert-2026` command later turns the records into FGVC-style label files.
 

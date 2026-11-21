@@ -68,10 +68,18 @@ def test_registration_rejects_impossible_input(typed):
 
 
 # ---------- Aircraft types ----------
-def test_taxonomy_is_the_100_fgvc_variants():
+def test_taxonomy_is_fgvc_plus_the_extra_types():
     classes = taxonomy.load_classes()
-    assert len(classes) == 100 and len(taxonomy.variants()) == 100
+    assert len(classes) == len(taxonomy.variants()) > 100
     by_variant = {c["variant"]: c for c in classes}
+    assert sum(c["fgvc_variant"] == c["variant"] for c in classes) == 100  # FGVC's own
+    # Newer aircraft have no FGVC class; finer variants point at the one they fall under.
+    assert by_variant["787-9"]["label"] == "Boeing 787-9" and by_variant["787-9"]["fgvc_variant"] is None
+    assert by_variant["A350-1000"]["family"] == "A350"
+    assert by_variant["777-300ER"]["fgvc_variant"] == "777-300"
+    assert by_variant["777-200LR"]["fgvc_variant"] == "777-200"
+    assert "B77W" in by_variant["777-300ER"]["aliases"]
+    assert "777-300ER" not in by_variant["777-300"]["aliases"]  # no longer folded into 777-300
     assert by_variant["737-800"]["label"] == "Boeing 737-800"
     assert by_variant["Boeing 717"]["label"] == "Boeing 717"
     assert "A333" in by_variant["A330-300"]["aliases"]
@@ -83,7 +91,7 @@ def test_page_and_config():
     assert page.status_code == 200 and "Contribute photos" in page.text
     config = client.get("/contribute/config").json()
     assert config["max_upload_mb"] == 30
-    assert config["other"] == "other" and len(config["classes"]) == 100
+    assert config["other"] == "other" and len(config["classes"]) == len(taxonomy.variants())
 
 
 def test_registration_lookup():
@@ -125,13 +133,21 @@ def test_no_registration_and_other_type(uploads_dir):
     assert record["variant"] == "other" and record["other_type"] == "A320neo"
 
 
+@pytest.mark.parametrize("variant", ["787-9", "A350-900", "777-300ER", "777-200LR", "737 MAX 8"])
+def test_newer_types_are_saved_as_their_own_label(uploads_dir, variant):
+    r = upload(registration="", variant=variant)
+    assert r.status_code == 200 and r.json()["variant"] == variant
+    record = json.loads((uploads_dir / f"{r.json()['image_id']}.json").read_text())
+    assert record["variant"] == variant and record["other_type"] is None
+
+
 def test_png_keeps_its_extension(uploads_dir):
     r = upload(photo(fmt="PNG"), name="shot.png", content_type="image/png")
     assert (uploads_dir / f"{r.json()['image_id']}.png").is_file()
 
 
 @pytest.mark.parametrize("fields, status", [
-    ({"variant": "A330-343"}, 422),            # not one of the 100 names: must be picked from the list
+    ({"variant": "A330-343"}, 422),            # not a listed name: must be picked from the list
     ({"variant": "other"}, 422),               # "other" without saying which aircraft
     ({"registration": "G_EUPT"}, 422),
     ({"reg_legible": "no"}, 422),              # contradicts a typed registration

@@ -51,15 +51,21 @@ gcloud config set project ac215-aeroid
 
 ### One-time setup
 
-The service runs as its own service account that can only **read** the data bucket
-(least privilege; no key files are created).
+The service runs as its own service account (no key files are created). It reads the model
+and manifest from the data bucket, and the contribute portal writes uploads to it.
 
 ```bash
 gcloud iam service-accounts create aeroid-app --display-name="AeroID Cloud Run app"
 gcloud storage buckets add-iam-policy-binding gs://ac215-aeroid-data \
   --member="serviceAccount:aeroid-app@ac215-aeroid.iam.gserviceaccount.com" \
   --role="roles/storage.objectViewer"
+# Contribute portal: create and overwrite objects (a re-upload replaces the label record).
+gcloud storage buckets add-iam-policy-binding gs://ac215-aeroid-data \
+  --member="serviceAccount:aeroid-app@ac215-aeroid.iam.gserviceaccount.com" \
+  --role="roles/storage.objectUser"
 ```
+
+`objectUser` covers the whole bucket; the portal code only writes under `aeroid_2026/`.
 
 ### Build the image (Cloud Build)
 
@@ -69,18 +75,20 @@ and tests out of the upload.
 
 ```bash
 cd src/app
-gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v1 .
-# -> us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v1
+gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v3 .
+# -> us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v3
 ```
+
+Deployed tags: `v1` (MS3), `v2` (contribute portal), `v3` (portal with the extra aircraft types).
 
 ### Deploy
 
 ```bash
 gcloud run deploy aeroid-app \
-  --image=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v1 \
+  --image=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v3 \
   --region=us-central1 \
   --service-account=aeroid-app@ac215-aeroid.iam.gserviceaccount.com \
-  --set-env-vars=AEROID_MODEL_URI=gs://ac215-aeroid-data/runs/vit-s16-384-box-strong-e30,AEROID_MANIFEST_URI=gs://ac215-aeroid-data/processed/manifest.csv \
+  --set-env-vars=AEROID_MODEL_URI=gs://ac215-aeroid-data/runs/vit-s16-384-box-strong-e30,AEROID_MANIFEST_URI=gs://ac215-aeroid-data/processed/manifest.csv,AEROID_2026_URI=gs://ac215-aeroid-data/aeroid_2026 \
   --memory=2Gi --cpu=2 --port=8000 \
   --min-instances=0 --max-instances=2 \
   --allow-unauthenticated
@@ -93,10 +101,13 @@ gcloud run deploy aeroid-app \
 | `--max-instances=2` | cap | Limits cost |
 | `--allow-unauthenticated` | public | Teaching staff can call it without credentials |
 | `AEROID_MODEL_URI` | run folder in GCS | Which trained model to serve |
+| `AEROID_2026_URI` | folder in GCS | Where the contribute portal stores uploads and the contributor list |
 
 ### Redeploy
 
-* **New code:** build with a new tag (`_TAG=v2`), then rerun `gcloud run deploy` with `--image=…/app:v2`.
+* **New code:** build with a new tag (`_TAG=v4`), wait for `STATUS: SUCCESS`, then
+  `gcloud run deploy aeroid-app --image=…/app:v4 --region=us-central1`. Settings carry over
+  from the last revision, so only the image needs to be given.
 * **New model, same code:** no rebuild; change only the setting:
   `gcloud run services update aeroid-app --region=us-central1 --update-env-vars=AEROID_MODEL_URI=gs://ac215-aeroid-data/runs/<new-run>`
 * Each deploy creates a new **revision** (`aeroid-app-0000N`). If the new model fails to load, the
@@ -160,9 +171,19 @@ registration box and an aircraft-type search box.
 
   The commands act on wherever `AEROID_2026_URI` points, so prefix them with
   `AEROID_2026_URI=gs://ac215-aeroid-data/aeroid_2026` to manage the deployed list.
-- **Aircraft type** is searched by typing but can only be saved as one of the 100
-  FGVC-Aircraft variants, or "Other / not listed" with the type typed out. `A333`,
-  `330-300` and `A330-343` all find *Airbus A330-300*. The extra search names are in
+- **Aircraft type** is searched by typing but can only be saved as a listed type, or
+  "Other / not listed" with the type typed out. The list is the 100 FGVC-Aircraft variants
+  plus the types in [`extra_classes.json`](src/aeroid_app/extra_classes.json), which FGVC
+  (2013) does not have: newer airliners (787, A350, A220, 737 MAX, A320neo family, A330neo,
+  747-8I, E175, E190-E2, Dash 8-400, C919 and others) and finer variants (777-200ER,
+  777-200LR, 777-300ER, 767-300ER, 737-900ER, freighters such as 777F and 767-300F,
+  ATR 72-600, MD-82). Names are the manufacturer's variant names, as Planespotters writes
+  them; airline customer codes (777-367ER) and engine codes (A350-941) are never stored.
+  Business jets, military and light aircraft outside FGVC go under "Other".
+  Each extra type names the FGVC class it falls under (`fgvc_variant`, such as 777-300 for
+  777-300ER) or `null` when FGVC has none. To add a type, add it to that file and to the
+  identical copy in `src/data_pipeline/src/aeroid_data_pipeline/`. `A333`, `330-300` and
+  `A330-343` all find *Airbus A330-300*. The extra search names are in
   [`aliases.json`](src/aeroid_app/aliases.json) and can be edited freely.
 - **Registration** is stored in one form: `g eupt` and `GEUPT` become `G-EUPT`, `n123ab`
   becomes `N123AB`. The rules and the country prefix table are in

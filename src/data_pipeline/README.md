@@ -88,13 +88,25 @@ Output under `data/aeroid_2026/v1/`:
 | `…/images_box.txt` | `<image_id> xmin ymin xmax ymax` (the whole frame for now) |
 | `…/variants.txt`, `families.txt`, `manufacturers.txt` | FGVC's class lists, unchanged |
 | `…/images_registration_test.txt` | `<image_id> <registration>` (not part of FGVC) |
+| `…/variants_2026.txt`, `images_variant_2026.txt` | FGVC's variants plus the extra types, and each photo's exact type (not part of FGVC) |
 | `manifest.csv` | the FGVC manifest columns plus registration, legibility, photographer |
 | `DATASET_VERSION.json` | version id derived from the manifest |
 
 `torchvision.datasets.FGVCAircraft(root="data/aeroid_2026/v1", split="test")` reads it directly, which
-is why the folder keeps the name `fgvc-aircraft-2013b`. All photos are in the `test` split.
-Photos labelled "other" are outside FGVC's 100 variants: they are copied and listed in
-`manifest.csv` and the registration file, but not in the variant files. The command stops with
+is why the folder keeps the name `fgvc-aircraft-2013b`. Nothing is training data yet; each
+photo's `split` in `manifest.csv` says how it can be used:
+
+| Split | Which photos | In the FGVC-style files |
+|-------|--------------|-------------------------|
+| `test` | An FGVC variant, or a finer type that falls under one (777-300ER, 777-200LR) | Yes, under the FGVC name (`fgvc_variant`, such as 777-300), so the current 100-class model can be scored |
+| `new` | A type FGVC has no class for (787-9, A350-900, 737 MAX 8) | No |
+| `other` | Typed in by hand as "other" | No |
+
+The extra types are listed in `extra_classes.json`, which must stay identical to the copy in
+`src/app/src/aeroid_app/` (a test checks this). `images_variant_2026.txt` keeps the exact type
+of every `test` and `new` photo, the label set for retraining beyond FGVC's 100 classes.
+`new` and `other` photos are still copied and listed in `manifest.csv` and the registration
+file. The command stops with
 a list of problems if a record has an unknown variant, a malformed registration, a missing
 image, or one registration labelled as two different aircraft.
 

@@ -1,5 +1,6 @@
 import csv
 import json
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -74,9 +75,62 @@ def test_convert_writes_fgvc_layout(tmp_path):
     assert rows["f0000000c"]["split"] == "other" and rows["f0000000c"]["other_type"] == "A320neo"
     assert (rows["f0000000a"]["xmax"], rows["f0000000a"]["width"]) == ("600", "600")
 
-    assert version["image_count"] == 3 and version["split_counts"] == {"test": 2, "other": 1}
+    assert version["image_count"] == 3
+    assert version["split_counts"] == {"test": 2, "new": 0, "other": 1}
     assert version["with_registration"] == 2 and version["variants_present"] == 2
     assert json.loads((root / "v1" / "DATASET_VERSION.json").read_text()) == version
+
+
+def test_extra_types_keep_their_exact_label(tmp_path):
+    root = tmp_path / "aeroid_2026"
+    add_upload(root, "f0000000a", variant="777-300ER", registration="B-KPA")
+    add_upload(root, "f0000000b", variant="787-9", registration="N38950")
+    add_upload(root, "f0000000c", variant="A350-900", registration=None, reg_legible="no")
+    add_upload(root, "f0000000d", variant="other", other_type="C919", registration=None)
+    version = convert_2026(root)
+
+    data = root / "v1" / DATASET_NAME / "data"
+    # A finer variant is scored under the FGVC class it falls under; types FGVC does not
+    # have stay out of FGVC's files, so the loader still reads them.
+    assert lines(data / "images_test.txt") == ["f0000000a"]
+    assert lines(data / "images_variant_test.txt") == ["f0000000a 777-300"]
+    assert lines(data / "images_family_test.txt") == ["f0000000a Boeing 777"]
+    assert len(lines(data / "variants.txt")) == 100
+    # The exact types, for retraining beyond FGVC's 100 classes.
+    assert lines(data / "images_variant_2026.txt") == [
+        "f0000000a 777-300ER", "f0000000b 787-9", "f0000000c A350-900"]
+    listed = lines(data / "variants_2026.txt")
+    assert len(listed) == 100 + len(load_classes()["extra"]) == len(set(listed))
+    assert {"777-300", "777-300ER", "777-200LR", "787-9", "A350-1000"} <= set(listed)
+    assert lines(data / "images_registration_test.txt") == ["f0000000a B-KPA", "f0000000b N38950"]
+
+    with (root / "v1" / "manifest.csv").open(newline="") as handle:
+        rows = {row["image_id"]: row for row in csv.DictReader(handle)}
+    assert (rows["f0000000a"]["split"], rows["f0000000a"]["variant"],
+            rows["f0000000a"]["fgvc_variant"]) == ("test", "777-300ER", "777-300")
+    assert (rows["f0000000b"]["split"], rows["f0000000b"]["variant"], rows["f0000000b"]["fgvc_variant"],
+            rows["f0000000b"]["family"]) == ("new", "787-9", "", "Boeing 787")
+    assert (rows["f0000000c"]["family"], rows["f0000000c"]["manufacturer"]) == ("A350", "Airbus")
+    assert rows["f0000000d"]["split"] == "other"
+    assert version["split_counts"] == {"test": 1, "new": 2, "other": 1}
+    assert version["variants_present"] == 3
+
+
+def test_a_registration_cannot_be_two_variants_of_one_family(tmp_path):
+    root = tmp_path / "aeroid_2026"
+    add_upload(root, "f0000000a", variant="777-300", registration="B-KPA")
+    add_upload(root, "f0000000b", variant="777-300ER", registration="B-KPA")
+    with pytest.raises(SystemExit, match="B-KPA is labelled as different aircraft"):
+        convert_2026(root)
+
+
+def test_extra_classes_match_the_app_copy():
+    here = Path(__file__).resolve()
+    ours = here.parents[1] / "src" / "aeroid_data_pipeline" / "extra_classes.json"
+    theirs = here.parents[2] / "app" / "src" / "aeroid_app" / "extra_classes.json"
+    if not theirs.is_file():
+        pytest.skip("src/app is not next to this package (for example inside the Docker image)")
+    assert json.loads(ours.read_text()) == json.loads(theirs.read_text())
 
 
 def test_version_id_follows_the_labels(tmp_path):
