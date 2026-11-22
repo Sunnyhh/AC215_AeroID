@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from aeroid_app import taxonomy
+from aeroid_app import ocr as ocr_rules
+from aeroid_app import registration_types, taxonomy
 from aeroid_app.model import (
     VitPredictor,
     family_confidence_threshold,
@@ -26,6 +27,7 @@ from aeroid_app.pipeline.schemas import (
     AttentionMap,
     CropBox,
     FinalResult,
+    OcrCandidate,
     OcrResult,
     RegistryResult,
     RouterResult,
@@ -163,6 +165,65 @@ class UnconfiguredOcrStage:
         return OcrResult(status="not_configured", latency_ms=0)
 
 
+class RapidOcrStage:
+    """Reads the registration off the photo with RapidOCR (see aeroid_app/ocr.py).
+
+    Runs on the original, uncropped photo. `reader` is anything with a
+    `read(image_bytes) -> list[OcrText]` method, so tests can pass a fake.
+    """
+
+    stage_status: StageStatus = "ok"
+
+    def __init__(self, reader=None):
+        self.reader = reader or ocr_rules.RapidOcrReader()
+
+    @staticmethod
+    def _box(item: ocr_rules.OcrText) -> CropBox | None:
+        if item.box is None:
+            return None
+        x, y, width, height = item.box
+        try:
+            return CropBox(x=x, y=y, width=width, height=height)
+        except ValueError:
+            return None
+
+    def run(self, ctx: PipelineContext) -> OcrResult:
+        start = time.perf_counter()
+        texts = self.reader.read(ctx.image_bytes)
+        pick = ocr_rules.pick_registration(texts)
+        latency_ms = round((time.perf_counter() - start) * 1000)
+        candidates = [
+            OcrCandidate(text=item.text, confidence=min(max(item.score, 0.0), 1.0), bbox=self._box(item))
+            for item in sorted(texts, key=lambda t: -t.score)[:12]
+        ]
+        if pick is None:
+            return OcrResult(
+                status="no_match",
+                latency_ms=latency_ms,
+                candidates=candidates,
+                detail="No registration could be read from this photo.",
+            )
+        how = {
+            "registry": "Read from the photo and found in the registry.",
+            "pattern": "Read from the photo; it has the form of a registration.",
+            "near": (
+                f'Read as "{pick.source.text}"; corrected to the one known aircraft '
+                "that differs by a single character."
+            ),
+        }[pick.how]
+        return OcrResult(
+            status="ok",
+            latency_ms=latency_ms,
+            registration=pick.registration,
+            recognised=True,
+            raw_text=pick.source.text,
+            confidence=min(max(pick.source.score, 0.0), 1.0),
+            bbox=self._box(pick.source),
+            candidates=candidates,
+            detail=how,
+        )
+
+
 class UnconfiguredRegistryStage:
     stage_status: StageStatus = "not_configured"
 
@@ -244,6 +305,66 @@ class DemoRegistryStage:
         )
 
 
+class OpenSkyRegistryStage:
+    """Looks a registration up in the bundled registry table (registration_types.json,
+    a snapshot built from the OpenSky Network aircraft database).
+
+    The table only knows aircraft of the types AeroID handles, and it is a snapshot, so
+    "not found" is a normal outcome and the pipeline then relies on the photo alone.
+    """
+
+    stage_status: StageStatus = "ok"
+    SOURCE = "opensky_snapshot"
+    SOURCE_URL = "https://opensky-network.org"
+
+    def __init__(self, *, model_classes: set[str] | None = None):
+        self.model_classes = model_classes
+
+    def run(self, ctx: PipelineContext) -> RegistryResult:
+        start = time.perf_counter()
+        reg = ctx.user_registration or (ctx.ocr.registration if ctx.ocr else None)
+        if not reg:
+            return RegistryResult(status="skipped", latency_ms=0,
+                                  detail="Skipped because no registration was read.")
+        types = registration_types.lookup(reg)
+        if not types:
+            return RegistryResult(
+                status="no_match",
+                latency_ms=round((time.perf_counter() - start) * 1000),
+                registration=reg,
+                source=self.SOURCE,
+                source_url=self.SOURCE_URL,
+                detail=f"{reg} is not in the registry snapshot.",
+            )
+        # The table sometimes cannot tell close variants apart (777-200 or 777-200ER).
+        # Then the one the photo ranks highest is used, and the others are named in `detail`.
+        chosen = types[0]
+        if len(types) > 1 and ctx.vit is not None:
+            ranked = [c.variant for c in ctx.vit.top_k]
+            in_photo = [t for t in types if t in ranked]
+            if in_photo:
+                chosen = min(in_photo, key=ranked.index)
+        mapped, agreement, vit_rank = (
+            compute_registry_agreement(chosen, ctx.vit, self.model_classes)
+            if ctx.vit is not None
+            else (None, "none", None)
+        )
+        return RegistryResult(
+            status="ok",
+            latency_ms=round((time.perf_counter() - start) * 1000),
+            registration=reg,
+            aircraft_type=chosen,
+            mapped_variant=mapped,
+            agreement=agreement,
+            matches_vit=agreement == "variant",
+            vit_rank=vit_rank,
+            source=self.SOURCE,
+            source_url=self.SOURCE_URL,
+            detail=(f"The registry lists this airframe as one of: {', '.join(types)}."
+                    if len(types) > 1 else None),
+        )
+
+
 class UnconfiguredRouterStage:
     stage_status: StageStatus = "not_configured"
 
@@ -296,7 +417,33 @@ class VitDirectSynthesisStage:
             reg_num = ctx.user_registration or ocr.registration or registry.registration or "registration"
             source_noun = "Demo record" if registry.is_demo else "Registry record"
 
-            # 1a. Conflict: registration maps to an in-model type whose family disagrees with ViT.
+            # 1a. The photo and the registration point to different families.
+            # If the photo has no real opinion (its best guess is below the low-confidence
+            # threshold), the registry record is the better evidence and is used. A photo
+            # that does have an opinion and disagrees is reported as a conflict: that is how
+            # a misread or mistyped registration shows up.
+            photo_is_unsure = vit.confidence < low_confidence_threshold()
+            if registry.agreement == "none" and photo_is_unsure:
+                return FinalResult(
+                    status="ok",
+                    method="registry_override",
+                    decided_by="registry",
+                    answer_kind="variant",
+                    aircraft_type=reg_label,
+                    variant=reg_variant,
+                    family=reg_family,
+                    manufacturer=reg_mfr,
+                    confidence=None,
+                    confidence_label="medium",
+                    is_uncertain=False,
+                    has_conflict=False,
+                    step_sources=StepSources(manufacturer="registry", family="registry", variant="registry"),
+                    reasoning=(
+                        f"{source_noun} for {reg_num} lists {reg_label}. "
+                        "The photo alone was not clear enough to confirm it."
+                    ),
+                    latency_ms=round((time.perf_counter() - start) * 1000),
+                )
             if registry.agreement == "none":
                 return FinalResult(
                     status="ok",

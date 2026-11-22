@@ -32,7 +32,9 @@ from aeroid_app.pipeline.schemas import (
 from aeroid_app.pipeline.stages import (
     DemoRegistryStage,
     OcrStage,
+    OpenSkyRegistryStage,
     PipelineContext,
+    RapidOcrStage,
     RegistryStage,
     RouterStage,
     SynthesisStage,
@@ -397,12 +399,15 @@ def get_pipeline() -> AeroIdPipeline:
     back gracefully to `not_configured` when unset or missing credentials.
     """
     predictor = get_predictor()
+    model_classes = set(predictor.classes) if predictor is not None else None
+
+    # Registry: "opensky" is the bundled snapshot table; "demo" is the 7 sample records.
     registry_stage: RegistryStage | None = None
     reg_provider = os.environ.get("AEROID_REGISTRY_PROVIDER", "").strip().lower()
-    if reg_provider in {"demo", "local_cache"}:
-        registry_stage = DemoRegistryStage(
-            model_classes=set(predictor.classes) if predictor is not None else None
-        )
+    if reg_provider == "opensky":
+        registry_stage = OpenSkyRegistryStage(model_classes=model_classes)
+    elif reg_provider in {"demo", "local_cache"}:
+        registry_stage = DemoRegistryStage(model_classes=model_classes)
     elif reg_provider:
         log_event(
             "stage_provider_unimplemented",
@@ -411,12 +416,28 @@ def get_pipeline() -> AeroIdPipeline:
             value=reg_provider,
         )
 
-    for env_name in ("AEROID_OCR_PROVIDER", "AEROID_LLM_PROVIDER"):
-        if os.environ.get(env_name, "").strip():
-            log_event(
-                "stage_provider_unimplemented",
-                severity="WARNING",
-                env=env_name,
-                value=os.environ.get(env_name),
-            )
-    return build_pipeline(predictor, registry=registry_stage)
+    # OCR: "rapidocr" reads the registration off the photo. If the engine cannot be
+    # loaded the stage stays "not_configured" and the app keeps working on the photo alone.
+    ocr_stage: OcrStage | None = None
+    ocr_provider = os.environ.get("AEROID_OCR_PROVIDER", "").strip().lower()
+    if ocr_provider == "rapidocr" and predictor is not None:
+        try:
+            ocr_stage = RapidOcrStage()
+        except Exception as error:  # noqa: BLE001 — a missing OCR engine must not stop the app
+            log_event("stage_load_failed", severity="ERROR", stage="ocr", error=repr(error))
+    elif ocr_provider and ocr_provider != "rapidocr":
+        log_event(
+            "stage_provider_unimplemented",
+            severity="WARNING",
+            env="AEROID_OCR_PROVIDER",
+            value=ocr_provider,
+        )
+
+    if os.environ.get("AEROID_LLM_PROVIDER", "").strip():
+        log_event(
+            "stage_provider_unimplemented",
+            severity="WARNING",
+            env="AEROID_LLM_PROVIDER",
+            value=os.environ.get("AEROID_LLM_PROVIDER"),
+        )
+    return build_pipeline(predictor, ocr=ocr_stage, registry=registry_stage)

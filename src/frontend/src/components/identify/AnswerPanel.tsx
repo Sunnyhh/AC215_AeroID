@@ -198,11 +198,9 @@ export function AnswerPanel({
     <div className="divide-y divide-rule">
       {/* 1. Primary Answer — airframe-first on corroborated/out-of-model match, conflict callout on mismatch */}
       <section aria-label="Identification result" className="pb-5">
-        {isRegistryLed && activeRegistration && (
+        {/* The registration itself is shown once, in the Registration section below. */}
+        {isRegistryLed && (registry.operator || isDemoRegistry) && (
           <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-[13px] font-semibold tracking-wide text-accent">
-              {activeRegistration}
-            </span>
             {registry.operator && (
               <span className="font-medium text-ink-secondary">{registry.operator}</span>
             )}
@@ -276,10 +274,17 @@ export function AnswerPanel({
         </div>
       </section>
 
-      {/* 2. What the registry says, shown only when a registration was read and found */}
-      {hasRegistryRecord && !isConflict && (
-        <section aria-label="Registry record" className="py-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      {/* 2. Registration evidence: what was read off the photo, and what the registry says about it */}
+      {activeRegistration && (
+        <section aria-label="Registration" className="space-y-2.5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-ink-muted">Registration read from the photo</span>
+            <span className="rounded-md bg-navy px-3 py-1 font-mono text-lg tracking-wider text-signal">
+              {activeRegistration}
+            </span>
+          </div>
+          {hasRegistryRecord && !isConflict && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-ink-muted">
                 {isDemoRegistry ? 'Demo registry record' : 'Registry record'}:{' '}
                 <strong className="font-medium text-ink">{registry.aircraft_type}</strong>
@@ -289,6 +294,15 @@ export function AnswerPanel({
                 <span className={`font-medium ${agreementLabel.tone}`}>{agreementLabel.text}</span>
               )}
             </div>
+          )}
+          {registry.status === 'no_match' && (
+            <p className="text-sm text-ink-muted">
+              Not in the registry, so the answer comes from the photo alone.
+            </p>
+          )}
+          {ocr.detail && ocr.status === 'ok' && (
+            <p className="text-xs text-ink-muted">{ocr.detail}</p>
+          )}
         </section>
       )}
 
