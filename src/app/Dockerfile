@@ -18,7 +18,12 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev
 
+# Fetch the OCR model files now, so the running service never downloads anything.
+RUN /app/.venv/bin/python -c "from rapidocr import RapidOCR; RapidOCR()"
+
 ENV PATH="/app/.venv/bin:$PATH" \
-    PORT=8000
+    PORT=8000 \
+    AEROID_OCR_PROVIDER=rapidocr \
+    AEROID_REGISTRY_PROVIDER=opensky
 EXPOSE 8000
 ENTRYPOINT ["aeroid-app"]

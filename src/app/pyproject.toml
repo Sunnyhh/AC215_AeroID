@@ -15,6 +15,8 @@ dependencies = [
     "timm>=1.0.30",
     "torch>=2.14.1",
     "torchvision>=0.29.1",
+    "rapidocr>=3.10.0",
+    "onnxruntime>=1.32.0",
 ]
 
 [project.scripts]
