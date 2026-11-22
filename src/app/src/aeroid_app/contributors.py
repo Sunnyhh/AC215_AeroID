@@ -35,7 +35,7 @@ import re
 import secrets
 import time
 
-from aeroid_app.storage import store_root, get_store
+from aeroid_app.storage import get_store, store_root
 
 FILE = "contributors.json"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}")

@@ -1,163 +1,264 @@
-"""AeroID backend API.
+"""AeroID backend API (Milestone 4).
 
-MS3: /predict runs the trained ViT from data/runs/ (see model.py). OCR, the registry
-lookup and the LLM call are not connected yet, so those fields are null and the final
-answer is the ViT's. When no trained run is available, /predict falls back to the MS2
-stub (is_stub = true). The response shape (the "contract") is unchanged since MS2.
+Serves the modular aircraft identification pipeline (`/predict`), live system health
+and stage readiness (`/health`), public aircraft coverage catalog (`/catalog`),
+lightweight result feedback (`/feedback`), and dataset contribution endpoints
+(`/contribute/*`).
 
-Monitoring: every request writes one JSON line to stdout (see log.py). On Cloud Run
-these lines go to Cloud Logging automatically, with severity and searchable fields.
+Inference runs inside a threadpool via `asyncio.to_thread` so CPU PyTorch calls never
+block the FastAPI event loop or `/health`. The pipeline singleton is constructed once
+during startup lifespan.
 """
 
+import asyncio
+import os
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 
-from aeroid_app import contribute
+from aeroid_app import contribute, feedback, taxonomy
 from aeroid_app.log import log_event
-from aeroid_app.model import get_predictor
+from aeroid_app.model import (
+    family_confidence_threshold,
+    get_predictor,
+    high_confidence_threshold,
+    low_confidence_threshold,
+)
+from aeroid_app.pipeline import (
+    CatalogEntry,
+    CatalogResponse,
+    CropBox,
+    FeedbackRequest,
+    FeedbackResponse,
+    HealthResponse,
+    PredictResponse,
+    get_pipeline,
+)
 
-STATIC_DIR = Path(__file__).parent / "static"
+API_VERSION = "0.4.0"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:3000,"
+    "http://127.0.0.1:3000,"
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173"
+)
 
+
+def cors_origins() -> list[str]:
+    raw = os.environ.get("AEROID_CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load the model when the server starts, so the first user does not wait for it.
-    Uvicorn only accepts traffic after this finishes, so Cloud Run sends no requests
-    to an instance whose model is still loading."""
+    """Build the pipeline singleton (loading ViT weights & any configured stages) at startup."""
+    del app
     start = time.perf_counter()
-    predictor = get_predictor()
-    log_event("model_loaded", model=predictor.run_name if predictor else "stub",
-              load_ms=round((time.perf_counter() - start) * 1000))
+    pipeline = get_pipeline()
+    log_event(
+        "model_loaded",
+        model=pipeline.model_name,
+        is_stub=pipeline.is_stub,
+        load_ms=round((time.perf_counter() - start) * 1000),
+    )
     yield
 
 
-app = FastAPI(title="AeroID API", version="0.2.0", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-app.include_router(contribute.router)  # /contribute: labelled photo uploads (see contribute.py)
+app = FastAPI(
+    title="AeroID API",
+    description="Tool-augmented aircraft identification backend API.",
+    version=API_VERSION,
+    lifespan=lifespan,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+app.include_router(contribute.router)
 
 
-# ---------- Response contract ----------
-class VitResult(BaseModel):
-    # FGVC-Aircraft label levels (see notebooks/01_fgvc_aircraft_exploration.ipynb)
-    variant: str  # finest level, e.g. "737-800"
-    family: str  # e.g. "Boeing 737"
-    manufacturer: str  # e.g. "Boeing"
-    confidence: float  # 0-1, for the variant prediction
-
-
-class OcrResult(BaseModel):
-    registration: str | None  # None when no registration is readable
-
-
-class RegistryResult(BaseModel):
-    aircraft_type: str | None  # None when not found in the registry
-    matches_vit: bool | None
-
-
-class FinalResult(BaseModel):
-    aircraft_type: str
-    reasoning: str
-
-
-class PredictResponse(BaseModel):
-    filename: str
-    is_stub: bool
-    vit: VitResult
-    ocr: OcrResult
-    registry: RegistryResult
-    final: FinalResult
-
-
-# ---------- Pipeline ----------
-def run_pipeline(image_bytes: bytes, filename: str) -> PredictResponse:
-    """ViT (real, MS3) -> OCR -> registry lookup -> LLM final call (not connected yet).
-
-    Falls back to the stub when no trained model is available.
-    """
-    predictor = get_predictor()
-    if predictor is None:
-        return stub_response(filename)
-
+def _parse_crop_box(
+    crop_x: float | None,
+    crop_y: float | None,
+    crop_w: float | None,
+    crop_h: float | None,
+) -> CropBox | None:
+    vals = (crop_x, crop_y, crop_w, crop_h)
+    if all(v is None for v in vals):
+        return None
+    if any(v is None for v in vals):
+        raise HTTPException(422, "Provide all four crop coordinates (crop_x, crop_y, crop_w, crop_h).")
     try:
-        vit = predictor.predict(image_bytes)
-    except (OSError, ValueError) as error:  # not a readable image (e.g. corrupted file)
+        return CropBox(x=crop_x, y=crop_y, width=crop_w, height=crop_h)
+    except ValueError as error:
+        raise HTTPException(422, f"Invalid crop coordinates: {error}") from error
+
+
+def run_pipeline(
+    image_bytes: bytes,
+    filename: str,
+    *,
+    top_k: int = 5,
+    crop_box: CropBox | None = None,
+    registration: str | None = None,
+) -> PredictResponse:
+    """Execute the cached AeroID inference pipeline."""
+    pipeline = get_pipeline()
+    try:
+        return pipeline.run(
+            image_bytes,
+            filename,
+            top_k=top_k,
+            crop_box=crop_box,
+            registration=registration,
+        )
+    except (OSError, ValueError) as error:
         raise HTTPException(400, "Could not read the image.") from error
-
-    name = vit["variant"]
-    if vit["manufacturer"] != "unknown" and not name.startswith(vit["manufacturer"]):
-        name = f"{vit['manufacturer']} {name}"
-    return PredictResponse(
-        filename=filename,
-        is_stub=False,
-        vit=VitResult(**vit),
-        ocr=OcrResult(registration=None),  # OCR tool: next MS3 step
-        registry=RegistryResult(aircraft_type=None, matches_vit=None),  # registry: next step
-        final=FinalResult(
-            aircraft_type=name,
-            reasoning=f"ViT prediction only ({vit['confidence']:.0%} confidence); "
-                      "OCR, registry and LLM are not connected yet.",
-        ),
-    )
-
-
-def stub_response(filename: str) -> PredictResponse:
-    """The MS2 placeholder answer, used when no trained model is available."""
-    return PredictResponse(
-        filename=filename,
-        is_stub=True,
-        vit=VitResult(
-            variant="737-800", family="Boeing 737", manufacturer="Boeing", confidence=0.87
-        ),
-        ocr=OcrResult(registration="N12345"),
-        registry=RegistryResult(aircraft_type="Boeing 737-800", matches_vit=True),
-        final=FinalResult(
-            aircraft_type="Boeing 737-800",
-            reasoning="ViT prediction and registry lookup agree (stub response).",
-        ),
-    )
 
 
 # ---------- Routes ----------
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def root() -> dict:
+    return {
+        "service": "aeroid-api",
+        "version": API_VERSION,
+        "docs": "/docs",
+        "health": "/health",
+        "catalog": "/catalog",
+    }
 
 
-@app.get("/health")
-def health() -> dict:
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    pipeline = get_pipeline()
+    return HealthResponse(
+        status="ok",
+        model=pipeline.model_name,
+        is_stub=pipeline.is_stub,
+        img_size=pipeline.img_size,
+        num_classes=pipeline.num_classes,
+        low_confidence_threshold=low_confidence_threshold(),
+        family_confidence_threshold=family_confidence_threshold(),
+        high_confidence_threshold=high_confidence_threshold(),
+        stages=pipeline.stage_statuses(),
+    )
+
+
+@app.get("/catalog", response_model=CatalogResponse)
+def catalog() -> CatalogResponse:
     predictor = get_predictor()
-    return {"status": "ok", "model": predictor.run_name if predictor else "stub"}
+    raw_classes = taxonomy.load_classes()
+    if predictor is not None:
+        supported_variants = set(predictor.classes)
+        model_name = predictor.run_name
+    else:
+        supported_variants = {
+            row["variant"] for row in raw_classes if row["fgvc_variant"] == row["variant"]
+        }
+        model_name = "stub"
+
+    entries = [
+        CatalogEntry(
+            variant=row["variant"],
+            label=row["label"],
+            family=row["family"],
+            manufacturer=row["manufacturer"],
+            fgvc_variant=row["fgvc_variant"],
+            in_model=row["variant"] in supported_variants,
+            aliases=row["aliases"],
+        )
+        for row in raw_classes
+    ]
+    supported_count = sum(1 for entry in entries if entry.in_model)
+    manufacturers = sorted({entry.manufacturer for entry in entries})
+    return CatalogResponse(
+        model=model_name,
+        total_classes=len(entries),
+        supported_count=supported_count,
+        upcoming_count=len(entries) - supported_count,
+        manufacturers=manufacturers,
+        classes=entries,
+    )
 
 
 @app.post("/predict", response_model=PredictResponse)
-async def predict(file: UploadFile = File(...)) -> PredictResponse:
+async def predict(
+    file: UploadFile = File(...),
+    top_k: int = Query(default=5, ge=1, le=10),
+    crop_x: float | None = Form(default=None),
+    crop_y: float | None = Form(default=None),
+    crop_w: float | None = Form(default=None),
+    crop_h: float | None = Form(default=None),
+    registration: str | None = Form(default=None),
+) -> PredictResponse:
     start = time.perf_counter()
     try:
         if file.content_type not in ALLOWED_TYPES:
             raise HTTPException(415, "Please upload a JPEG, PNG or WebP image.")
+        crop_box = _parse_crop_box(crop_x, crop_y, crop_w, crop_h)
         data = await file.read()
         if not data:
             raise HTTPException(400, "The uploaded file is empty.")
         if len(data) > MAX_UPLOAD_BYTES:
             raise HTTPException(413, "Image is larger than 10 MB.")
-        result = run_pipeline(data, file.filename or "upload")
+        result = await asyncio.to_thread(
+            run_pipeline,
+            data,
+            file.filename or "upload",
+            top_k=top_k,
+            crop_box=crop_box,
+            registration=registration,
+        )
     except HTTPException as error:
-        log_event("predict_rejected", severity="WARNING", status=error.status_code,
-                  reason=error.detail, content_type=file.content_type)
+        log_event(
+            "predict_rejected",
+            severity="WARNING",
+            status=error.status_code,
+            reason=error.detail,
+            content_type=file.content_type,
+        )
         raise
-    except Exception as error:  # unexpected bug: log it with severity ERROR, then return 500
+    except Exception as error:
         log_event("predict_failed", severity="ERROR", error=repr(error))
         raise
-    log_event("prediction", latency_ms=round((time.perf_counter() - start) * 1000),
-              is_stub=result.is_stub, variant=result.vit.variant,
-              confidence=result.vit.confidence, image_bytes=len(data))
+
+    log_event(
+        "prediction",
+        request_id=result.request_id,
+        latency_ms=round((time.perf_counter() - start) * 1000),
+        is_stub=result.is_stub,
+        crop_applied=result.crop_applied,
+        answer_kind=result.final.answer_kind,
+        decided_by=result.final.decided_by,
+        variant=result.vit.variant,
+        confidence=result.vit.confidence,
+        family_confidence=result.vit.family_confidence,
+        is_low_confidence=result.vit.is_low_confidence,
+        image_bytes=len(data),
+    )
     return result
+
+
+@app.post("/feedback", response_model=FeedbackResponse)
+def submit_feedback(payload: FeedbackRequest) -> FeedbackResponse:
+    record = {
+        "request_id": payload.request_id,
+        "verdict": payload.verdict,
+        "predicted_type": feedback.clean_note(payload.predicted_type, 120),
+        "correct_variant": feedback.clean_note(payload.correct_variant, 120),
+        "note": feedback.clean_note(payload.note, 240),
+    }
+    feedback.append_feedback(record)
+    log_event("prediction_feedback", **record)
+    return FeedbackResponse(
+        status="recorded",
+        request_id=payload.request_id,
+        verdict=payload.verdict,
+    )

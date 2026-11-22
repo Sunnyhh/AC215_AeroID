@@ -1,7 +1,7 @@
 [project]
 name = "aeroid-app"
-version = "0.1.0"
-description = "AeroID application: API and UI skeleton for aircraft identification"
+version = "0.4.0"
+description = "AeroID backend API: ViT inference pipeline, aircraft catalog, and dataset contribution endpoints"
 authors = [
     { name = "AeroID team (AC215 Team 100)" },
 ]
@@ -29,7 +29,14 @@ build-backend = "uv_build"
 dev = [
     "pytest>=8.0",
     "httpx>=0.27",
+    "ruff>=0.9",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Header", "fastapi.Query"]
 
 # Same as src/model: on Linux (inside the Docker image) install CPU-only PyTorch wheels so
 # the image does not pull several GB of CUDA libraries. macOS keeps the default wheels.

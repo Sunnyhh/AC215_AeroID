@@ -1,0 +1,37 @@
+{
+  "A6-EDP": {
+    "aircraft_type": "Airbus A380-861",
+    "operator": "Emirates",
+    "source": "demo_sample_records"
+  },
+  "A6-EDI": {
+    "aircraft_type": "Airbus A380-861",
+    "operator": "Emirates",
+    "source": "demo_sample_records"
+  },
+  "F-GKXV": {
+    "aircraft_type": "Airbus A320-214",
+    "operator": "Air France",
+    "source": "demo_sample_records"
+  },
+  "PH-TFK": {
+    "aircraft_type": "Boeing 787-8",
+    "operator": "ArkeFly / TUI fly Netherlands",
+    "source": "demo_sample_records"
+  },
+  "PH-BXE": {
+    "aircraft_type": "Boeing 737-8K2",
+    "operator": "KLM Royal Dutch Airlines",
+    "source": "demo_sample_records"
+  },
+  "PH-BFD": {
+    "aircraft_type": "Boeing 747-406M",
+    "operator": "KLM Royal Dutch Airlines",
+    "source": "demo_sample_records"
+  },
+  "G-EUPT": {
+    "aircraft_type": "Airbus A319-131",
+    "operator": "British Airways",
+    "source": "demo_sample_records"
+  }
+}

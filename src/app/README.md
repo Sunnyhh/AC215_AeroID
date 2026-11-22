@@ -1,38 +1,50 @@
 # aeroid-app
 
-Web app for AeroID: a FastAPI backend and a simple upload page.
+Backend FastAPI service for AeroID: serves the modular aircraft identification pipeline, aircraft
+coverage catalog, and `aeroid_2026` contribution API. The user-facing React UI lives in its own
+container under [`src/frontend/`](../frontend/README.md).
 
 **Live (MS3):** https://aeroid-app-327757858675.us-central1.run.app
-(Cloud Run, `us-central1`, project `ac215-aeroid`). Evidence screenshots: [`docs/milestone3/`](../../docs/milestone3/).
+(Cloud Run, `us-central1`, project `ac215-aeroid`). Evidence screenshots: [`docs/milestone3/`](../../docs/milestone3/).  
+**Design Doc (MS4):** [`docs/milestone4/DESIGN.md`](../../docs/milestone4/DESIGN.md).
 
-### Changes since MS2
+### Changes across milestones
 
-| Area | MS2 | MS3 |
-|------|-----|-----|
-| `/predict` | Stub answer | Trained ViT (`vit-s16-384-box-strong-e30`, 70.9% val) via `model.py`; stub only if no model is configured |
-| Model loading | — | Downloads `best.pt`, `classes.json`, `args.json` from GCS at startup (`AEROID_MODEL_URI`) |
-| Preprocessing | — | Same `eval_transform` as `src/model` (384 px, resize 439 + center-crop 384) |
-| Monitoring | — | One JSON log line per request → Cloud Logging |
-| Deployment | Local Docker only | Cloud Build → Artifact Registry → Cloud Run (`cloudbuild.yaml`) |
-| Tests | 4 | 11 (real-model path, GCS download, transform, logging, startup) |
+| Area | MS2 | MS3 | MS4 |
+|------|-----|-----|-----|
+| `/predict` | Stub answer | Trained ViT (`vit-s16-384-box-strong-e30`, 70.9% val) | Modular 5-stage `AeroIdPipeline` (`pipeline/`): singleton cached in FastAPI `lifespan`, `asyncio.to_thread` non-blocking inference, concurrent ViT ‖ OCR execution, server-side `crop_x/y/w/h` (original pixels preserved for OCR), Top-K + family rollup, self-contained `FinalResult` (3 answer shapes: `variant` / `family` / `uncertain`), backend subcode resolver (`taxonomy.resolve_aircraft_type`), fault isolation |
+| Frontend | Static HTML in `src/app/static/` | Static HTML (`index.html`, `contribute.html`) | Retired `static/` and `GET /contribute` HTML; pure JSON API with CORS + Nginx proxy from dedicated `src/frontend/` container |
+| Catalog & Feedback | — | — | Public `GET /catalog` (197 taxonomy types with active-model coverage) and public `POST /feedback` (`request_id`-linked JSONL verdict log) |
+| Model loading | — | Downloads `best.pt`, `classes.json`, `args.json` from GCS at startup | Same + bundled `taxonomy.json` fallback if `manifest.csv` is absent |
+| Monitoring | — | One JSON log line per request → Cloud Logging | Adds `request_id`, `family_confidence`, `answer_kind`, `is_low_confidence`, `crop_applied`, feedback logs, and per-stage error warnings |
+| Tests & Lint | 4 | 11 | 81 pytest tests (API v2 contract, `model_view_box`, real ViT attention rollout, `DemoRegistryStage` (`stub` / `is_demo`), conflict reconciliation, stage protocols, parallel ViT‖OCR, server-side crop, subcode mapping, feedback, fault isolation, contribute) + `ruff check` |
 
-**Status (MS3):** `/predict` runs the **trained ViT** (`src/aeroid_app/model.py`).
-OCR, registry lookup and the LLM step are not connected yet, so those fields are `null`.
-If no trained model is found, the app falls back to the MS2 **stub** answer (`is_stub: true`).
+**Status (MS4):** `/predict` runs the **trained ViT** through the singleton `AeroIdPipeline` (`src/aeroid_app/pipeline/`).
+OCR, registry lookup, router, and LLM synthesis are wired behind unified `PipelineContext` `Protocol` interfaces and
+selected once at startup via `AEROID_*_PROVIDER` environment variables (defaulting to `status: "not_configured"` until
+connected; registry automatically marks `status: "skipped"` when OCR reads no registration). If no trained model is
+found, `/predict` falls back to **stub** mode (`is_stub: true`).
 
 ## Trained model
 
 The app serves one training run from `src/model` (`train.py` writes `args.json`,
 `classes.json`, `best.pt`). It reads `args.json` to build the same timm model at the same
 `img_size` and to prepare uploads with the same `eval_mode` transform as `data.py`.
-Family and manufacturer come from the data pipeline's `manifest.csv`.
+Family and manufacturer come from the data pipeline's `manifest.csv` (falling back to the bundled
+`taxonomy.json` when running without a local manifest).
 
-| Variable              | Default            | Purpose |
-|-----------------------|--------------------|---------|
-| `AEROID_MODEL_URI`    | newest `data/runs/*` | Run folder to serve, local path or `gs://` |
+| Variable | Default | Purpose |
+|---|---|---|
+| `AEROID_MODEL_URI` | newest `data/runs/*` | Run folder to serve, local path or `gs://` |
 | `AEROID_MANIFEST_URI` | `data/processed/manifest.csv` | Label file, local path or `gs://` |
-| `AEROID_DATA_DIR`     | `<repo>/data` (`/data` in Docker) | Used when the two above are not set |
-| `AEROID_CACHE_DIR`    | `/tmp/aeroid`      | Where `gs://` files are downloaded |
+| `AEROID_DATA_DIR` | `<repo>/data` (`/data` in Docker) | Used when the two above are not set |
+| `AEROID_CACHE_DIR` | `/tmp/aeroid` | Where `gs://` files are downloaded |
+| `AEROID_LOW_CONFIDENCE_THRESHOLD` | `0.35` | Top-1 softmax cutoff below which `vit.is_low_confidence` triggers |
+| `AEROID_FAMILY_CONFIDENCE_THRESHOLD` | `0.50` | Rolled-up family confidence cutoff for reporting a family-level answer |
+| `AEROID_HIGH_CONFIDENCE_THRESHOLD` | `0.65` | Top-1 cutoff for reporting a specific variant without registry confirmation |
+| `AEROID_OCR_PROVIDER` / `AEROID_REGISTRY_PROVIDER` / `AEROID_LLM_PROVIDER` | `none` | Optional stage provider slots resolved once in `get_pipeline()` |
+| `AEROID_FEEDBACK_PATH` | `<data dir>/feedback/feedback.jsonl` | JSONL path for `POST /feedback` verdicts |
+| `AEROID_CORS_ORIGINS` | `http://localhost:3000,…` | Comma-separated allowed browser origins for local dev |
 
 Served in MS3: `gs://ac215-aeroid-data/runs/vit-s16-384-box-strong-e30`
 (ViT-S/16 at 384 px, 70.9% val mean per-class accuracy).
@@ -198,12 +210,13 @@ registration box and an aircraft-type search box.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/contribute` | The page |
 | GET | `/contribute/config` | Aircraft types for the search box, upload limit |
 | GET | `/contribute/registration?value=` | A typed registration in its stored form |
 | GET | `/contribute/names` | The contributor names to pick from |
 | GET | `/contribute/registrations` | Registrations saved so far and their aircraft type |
 | POST | `/contribute` | One photo (JPEG, PNG or WebP, up to 30 MB) and its labels |
+
+*(The Contribute UI is served at `/contribute` by the React container on `:3000`.)*
 
 The last three need the shared passcode in the `X-Contribute-Passcode` header; the upload also
 needs `X-Contribute-Name`, which must be a name on the list.
@@ -221,13 +234,13 @@ uv run aeroid-app        # http://localhost:8000
 
 ## Run with Docker
 
-From the repository root (uses `docker-compose.yml`):
+From the repository root (starts both the React frontend on `:3000` and this API on `:8000`):
 
 ```bash
-make app
+docker compose up --build    # or: make up
 ```
 
-Or build just this container:
+Or build just this API container:
 
 ```bash
 cd src/app
@@ -235,69 +248,51 @@ docker build -t aeroid/app .
 docker run --rm -p 8000:8000 -v "$(pwd)/../../data:/data" aeroid/app
 ```
 
-Open http://localhost:8000, choose an aircraft photo, click **Identify aircraft**.
+Open http://localhost:3000 for the web application or http://localhost:8000/docs for Swagger UI.
 
-## Tests
+## Tests & Linting
 
 ```bash
 uv sync --group dev
-uv run pytest        # 11 tests; no GCP access or real weights needed
+uv run pytest                  # 81 tests; no GCP access or real weights needed
+uv run ruff check src tests    # linting
 ```
 
-They cover the response contract, stub fallback, a tiny random-weight ViT run folder
-(checks `args.json` is honoured), the 384 px transform, GCS download (mocked), corrupt
-and wrong-type uploads, and the structured log lines.
+They cover the v2 response contract, top-K & family rollup, 3-shape `FinalResult` synthesis &
+registry override consistency, backend subcode normalization (`A320-214 → A320`, `737-8AS → 737-800`),
+server-side crop coordinates, parallel ViT ‖ OCR execution, `skipped` registry behavior, `POST /feedback`,
+fault isolation, `/catalog`, stub fallback, a tiny random-weight ViT run folder, the 384 px transform,
+GCS download (mocked), corrupt/wrong-type uploads, structured logs, and all `/contribute/*` endpoints.
 
-### Known limitation
+### Answer shapes & closed-set handling
 
-The ViT is a closed-set classifier: it always picks one of the 100 FGVC variants, even
-for a photo of a car (seen in testing: "Cessna 525", 8%). Low confidence is the signal.
-Next step: return "not confident" below a threshold chosen on the validation split.
+The ViT is a closed-set classifier over 100 FGVC variants (so a photo of a car previously yielded
+`"Cessna 525"` at 8%). In MS4, `FinalResult` explicitly chooses among three honest shapes based on
+evidence:
+- `variant`: specific variant when top-1 ≥ `0.65` (or corroborated/overridden by registry).
+- `family`: family-level answer when rolled-up family probability ≥ `0.50` while fuselage-length siblings compete (e.g., *Airbus A320 family — Closest visual match is A318; could also be A319 or A320*).
+- `uncertain`: below thresholds (`final.is_uncertain: true`), prompting the user to crop closer or check whether the aircraft is a newer post-2013 type outside the 100-class catalog.
 
 ## API
 
-| Method | Path       | Description                              |
-|--------|------------|------------------------------------------|
-| GET    | `/`        | Upload page                              |
-| GET    | `/health`  | Health check → `{"status": "ok", "model": "<run name or stub>"}`|
-| POST   | `/predict` | Multipart `file` (JPEG/PNG/WebP, ≤10 MB) |
-| GET    | `/docs`    | Interactive API docs (Swagger UI)        |
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/` | Service discovery metadata (`service`, `version`, `docs`, `health`, `catalog`, `feedback`) |
+| GET | `/health` | Readiness, loaded model metadata, thresholds, and per-stage status map (`vit`, `ocr`, `registry`, `router`, `synthesis`) |
+| GET | `/catalog` | Public aircraft coverage catalog (`100` in-model FGVC variants + `97` upcoming `aeroid_2026` classes) |
+| POST | `/predict` | Multipart original `file` (JPEG/PNG/WebP, ≤10 MB) + optional `?top_k=5`, `crop_x/crop_y/crop_w/crop_h`, and `registration` → `PredictResponse` v2 |
+| POST | `/feedback` | Public result feedback (`request_id`, `verdict`, optional `correct_variant` / `note`) → JSONL log |
+| GET | `/docs` | Interactive API docs (Swagger UI) |
 
-Errors: `415` not JPEG/PNG/WebP, `400` empty or unreadable image, `413` over 10 MB.
+Errors: `415` not JPEG/PNG/WebP, `400` empty or unreadable image, `413` over 10 MB, `422` invalid parameters.
 
-Example requests against the live service:
+Example requests locally:
 
 ```bash
-URL=https://aeroid-app-327757858675.us-central1.run.app
-curl -s $URL/health
-# {"status":"ok","model":"vit-s16-384-box-strong-e30"}
-
-curl -s -F "file=@0747566.jpg" $URL/predict | python3 -m json.tool
+URL=http://localhost:8000
+curl -s $URL/health | python3 -m json.tool
+curl -s -F "file=@photo.jpg" "$URL/predict?top_k=5" | python3 -m json.tool
 ```
 
-Response (FGVC test image 0747566):
-
-```json
-{
-  "filename": "0747566.jpg",
-  "is_stub": false,
-  "vit": {"variant": "707-320", "family": "Boeing 707", "manufacturer": "Boeing", "confidence": 0.7166},
-  "ocr": {"registration": null},
-  "registry": {"aircraft_type": null, "matches_vit": null},
-  "final": {"aircraft_type": "Boeing 707-320",
-            "reasoning": "ViT prediction only (72% confidence); OCR, registry and LLM are not connected yet."}
-}
-```
-
-`ocr` and `registry` are `null` until those steps are connected; with no model configured,
-`is_stub` is `true` and the MS2 placeholder answer is returned.
-
-`vit` uses FGVC-Aircraft's three label levels (variant, family, manufacturer).
-
-Note: FGVC images have a 20-pixel copyright banner that the training code crops off.
-User uploads don't, so the app does **not** crop it; it only applies the same
-resize / center-crop / normalize as `src/model/data.py`.
-
-## Wireframe
-
-See [`docs/app_wireframe.md`](../../docs/app_wireframe.md).
+See [`docs/milestone4/DESIGN.md`](../../docs/milestone4/DESIGN.md#6-api-contract-summary--pluggable-pipeline-protocol) for the
+complete v2 JSON payload schema and stage plug-in instructions.

@@ -1,8 +1,8 @@
 # AeroID convenience targets. All run from the repository root.
-.PHONY: help build run pipeline train app logs evidence clean-processed \
+.PHONY: help build up app run pipeline train logs evidence clean-processed \
         gcp-build-model-gpu vertex-train vertex-jobs vertex-logs vertex-eval \
         gcp-build-data-pipeline vertex-pipeline vertex-pipeline-compile test-pipeline \
-        convert-2026 test-app contributor contribute-passcode
+        convert-2026 test-app lint-app test-frontend check-frontend contributor contribute-passcode
 
 # ---- GCP settings (override on the command line: make vertex-train TAG=v3) ----
 PROJECT ?= ac215-aeroid
@@ -25,18 +25,23 @@ PIPELINE_ARGS = --project "$(PROJECT)" --region "$(REGION)" --bucket "$(BUCKET)"
   $(if $(strip $(PIPELINE_RUN)),--run-name "$(PIPELINE_RUN)",)
 
 help:
-	@echo "Local (docker compose):"
-	@echo "  make build      build all container images"
+	@echo "Local application (docker compose):"
+	@echo "  make up         start frontend (:3000) + backend API (:8000) with one command"
+	@echo "  make app        alias for make up"
+	@echo "  make build      build all container images (frontend, app, data-pipeline, model)"
+	@echo "Local ML pipeline (docker compose --profile pipeline):"
 	@echo "  make run        end-to-end: ingest -> preprocess -> 1-epoch smoke training (LIMIT=64)"
 	@echo "  make pipeline   run only the data pipeline container"
 	@echo "  make train      full baseline training in the model container (EPOCHS=30 LIMIT=0)"
-	@echo "  make app        run the application container"
+	@echo "Contribute & tests:"
 	@echo "  make convert-2026  build the FGVC-style dataset from photos uploaded at /contribute"
 	@echo "  make contribute-passcode      set a new shared passcode for /contribute and print it once"
 	@echo "  make contributor NAME=<name>  put a name on the /contribute contributor list"
-	@echo "  make test-app   run the application tests"
-	@echo "  make logs       show logs from the last compose run"
-	@echo "  make evidence   copy logs and output artifacts of the last run into docs/milestone2/"
+	@echo "  make test-app        run backend pytest suite"
+	@echo "  make lint-app        run backend ruff linter"
+	@echo "  make check-frontend  run frontend typecheck, ESLint, Vitest, and production build"
+	@echo "  make logs            show logs from the compose stack"
+	@echo "  make evidence        copy logs and output artifacts of the last run into docs/milestone2/"
 	@echo "Cloud (GCP project $(PROJECT), region $(REGION)):"
 	@echo "  make gcp-build-model-gpu  build the CUDA training image on Cloud Build -> $(REPO)/model-gpu:$(TAG)"
 	@echo "  make vertex-train         submit vertex/train_job.yaml as a Vertex AI custom job"
@@ -48,21 +53,24 @@ help:
 	@echo "  make vertex-pipeline         submit and wait for preprocess -> 1-epoch train -> eval"
 	@echo "  make test-pipeline           run data/pipeline tests and lint without cloud calls"
 
-# ---- Local ----
+# ---- Local Application ----
 build:
-	docker compose --profile app build
+	docker compose --profile pipeline build
 
+up:
+	docker compose up --build
+
+app: up
+
+# ---- Local ML Pipeline ----
 run:
-	docker compose up --build --abort-on-container-failure
+	docker compose --profile pipeline up --build --abort-on-container-failure data-pipeline model
 
 pipeline:
-	docker compose up --build data-pipeline
+	docker compose --profile pipeline up --build data-pipeline
 
 train:
-	EPOCHS=$${EPOCHS:-30} LIMIT=$${LIMIT:-0} BATCH_SIZE=$${BATCH_SIZE:-32} docker compose up --build model
-
-app:
-	docker compose --profile app up --build app
+	EPOCHS=$${EPOCHS:-30} LIMIT=$${LIMIT:-0} BATCH_SIZE=$${BATCH_SIZE:-32} docker compose --profile pipeline up --build model
 
 # Contributed photos (data/aeroid_2026/uploads) -> data/aeroid_2026/v1 in the FGVC-Aircraft layout.
 convert-2026:
@@ -79,12 +87,21 @@ contributor:
 test-app:
 	$(UV) run --directory src/app --locked pytest
 
+lint-app:
+	$(UV) run --directory src/app --locked ruff check src tests
+
+test-frontend:
+	cd src/frontend && npm test
+
+check-frontend:
+	cd src/frontend && npm run typecheck && npm run lint && npm test && npm run build
+
 logs:
 	docker compose logs --no-color --timestamps
 
 evidence:
 	mkdir -p docs/milestone2
-	docker compose logs --no-color --timestamps > docs/milestone2/pipeline_run.log
+	docker compose --profile pipeline logs --no-color --timestamps > docs/milestone2/pipeline_run.log
 	cp data/raw/INGEST.json data/processed/DATASET_VERSION.json docs/milestone2/
 	head -n 11 data/processed/manifest.csv > docs/milestone2/manifest_head.csv
 	run=$$(ls -td data/runs/*/ | head -n 1); cp $$run/args.json $$run/metrics.json docs/milestone2/

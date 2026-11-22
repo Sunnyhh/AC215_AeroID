@@ -85,10 +85,8 @@ def test_taxonomy_is_fgvc_plus_the_extra_types():
     assert "A333" in by_variant["A330-300"]["aliases"]
 
 
-# ---------- Pages and lookups ----------
-def test_page_and_config():
-    page = client.get("/contribute")
-    assert page.status_code == 200 and "Contribute photos" in page.text
+# ---------- Lookups ----------
+def test_config_returns_taxonomy_and_limits():
     config = client.get("/contribute/config").json()
     assert config["max_upload_mb"] == 30
     assert config["other"] == "other" and len(config["classes"]) == len(taxonomy.variants())
