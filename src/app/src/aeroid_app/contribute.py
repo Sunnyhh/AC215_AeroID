@@ -7,7 +7,8 @@ is stored untouched next to a JSON label record (see storage.py). The data pipel
 
 Routes:
   GET  /contribute/config         aircraft types for the search box, upload limits
-  GET  /contribute/registration   one typed registration -> its stored form
+  GET  /contribute/registration   one typed registration -> its stored form, and its
+                                  aircraft type when the aircraft database knows it
   GET  /contribute/names          the contributor names to pick from
   GET  /contribute/registrations  registrations saved so far -> their aircraft type
   POST /contribute                one photo and its labels
@@ -27,7 +28,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image
 
-from aeroid_app import contributors, taxonomy
+from aeroid_app import contributors, registration_types, taxonomy
 from aeroid_app.log import log_event
 from aeroid_app.registration import normalize
 from aeroid_app.storage import get_store, record_type
@@ -95,7 +96,8 @@ def registration(value: str) -> dict:
         stored, recognised = normalize(value)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
-    return {"registration": stored, "recognised": recognised}
+    return {"registration": stored, "recognised": recognised,
+            "types": registration_types.lookup(stored)}
 
 
 @router.get("/contribute/names")
