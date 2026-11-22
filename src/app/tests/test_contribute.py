@@ -1,14 +1,20 @@
 import hashlib
 import io
 import json
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from aeroid_app import contributors, storage, taxonomy
+from aeroid_app import contributors, registration_types, storage, taxonomy
 from aeroid_app.api import app
 from aeroid_app.registration import normalize
+
+# The script that generates registration_types.json is not part of the installed package.
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+import build_registration_types as build
 
 client = TestClient(app)
 PASSCODE = "test-shared-passcode"
@@ -95,10 +101,52 @@ def test_page_and_config():
 
 
 def test_registration_lookup():
-    assert client.get("/contribute/registration", params={"value": "n123ab"}).json() == {
-        "registration": "N123AB", "recognised": True}
+    found = client.get("/contribute/registration", params={"value": "n123ab"}).json()
+    assert (found["registration"], found["recognised"]) == ("N123AB", True)
     assert client.get("/contribute/registration", params={"value": "zj914"}).json()["recognised"] is False
     assert client.get("/contribute/registration", params={"value": "G_EUPT"}).status_code == 422
+
+
+@pytest.mark.parametrize("typed, types", [
+    ("n719an", ["777-300ER"]),                    # the code B77W means one type
+    ("9v sma", ["A350-900"]),
+    ("n851gt", ["747-8F"]),                       # B748, and the model text says freighter
+    ("d-abya", ["747-8F", "747-8I"]),             # B748 with no sign either way
+    ("n772ua", ["777-200", "777-200ER"]),
+    ("zz-zzz", []),                               # not in the database
+])
+def test_registration_gives_the_aircraft_type(typed, types):
+    assert client.get("/contribute/registration", params={"value": typed}).json()["types"] == types
+
+
+def test_registration_types_file_only_names_our_types():
+    table = registration_types._table()
+    assert len(table) > 100_000
+    assert {t for types in table.values() for t in types} <= taxonomy.variants()
+    stored = [normalize(r)[0] for r in list(table)[:2000]]
+    assert stored == list(table)[:2000]            # keys are in the stored form the page sends
+
+
+@pytest.mark.parametrize("code, model, expected", [
+    ("B738", "737-8AS", ["737-800"]),
+    ("B738", "737-8F2", ["737-800"]),              # F2 is a customer code, not a freighter
+    ("B738", "737-8AS(BCF)", ["737-800F"]),
+    ("B763", "767-34AF", ["767-300F"]),
+    ("B763", "767-316F(ER)", ["767-300F"]),
+    ("B763", "767 332ER", ["767-300ER"]),
+    ("B763", "767-322", ["767-300", "767-300ER", "767-300F"]),   # ER is often left out
+    ("B772", "Boeing 777-236", ["777-200", "777-200ER"]),
+    ("B77L", "777-FS2", ["777F"]),
+    ("B77L", "777-21HLR", ["777-200LR"]),
+    ("A332", "A330-243F", ["A330-200F"]),
+    ("A332", "A330 243", ["A330-200"]),
+    ("A332", "", ["A330-200", "A330-200F"]),
+    ("A306", "A300F4-605R", ["A300-600F"]),
+    ("MD11", "MD-11F", ["MD-11F"]),
+    ("B77W", "", ["777-300ER"]),
+])
+def test_type_code_and_model_text_decide_the_type(code, model, expected):
+    assert build.decide(code, model, build.code_table()[code]) == expected
 
 
 # ---------- Uploads ----------

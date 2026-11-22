@@ -188,6 +188,23 @@ registration box and an aircraft-type search box.
 - **Registration** is stored in one form: `g eupt` and `GEUPT` become `G-EUPT`, `n123ab`
   becomes `N123AB`. The rules and the country prefix table are in
   [`registration.py`](src/aeroid_app/registration.py). An unknown pattern is saved with a warning.
+- **The type is filled in from the registration** when the aircraft database knows it. An
+  earlier upload of the same registration comes first; a type the contributor already
+  picked is never replaced, only questioned. Some ICAO type codes cover several of our
+  types (B772 is both 777-200 and 777-200ER); the type is then filled in only when the
+  database's model text says which one, and otherwise the search box offers just those
+  types. The database is a snapshot with some wrong rows, so the page asks the contributor
+  to check the photo. The lookup is [`registration_types.py`](src/aeroid_app/registration_types.py),
+  and it is meant to serve the OCR result on the main page later.
+  `registration_types.json` (about 120,000 registrations) is generated, not edited. To
+  refresh it, download a newer `aircraft-database-complete-YYYY-MM.csv` from
+  <https://opensky-network.org/datasets/metadata/> and run
+  `uv run python scripts/build_registration_types.py <that csv>`.
+  Data: [The OpenSky Network](https://opensky-network.org) aircraft database, provided as
+  is. Matthias Schäfer, Martin Strohmeier, Vincent Lenders, Ivan Martinovic and Matthias
+  Wilhelm. "Bringing Up OpenSky: A Large-scale ADS-B Sensor Network for Research". In
+  *Proceedings of the 13th IEEE/ACM International Symposium on Information Processing in
+  Sensor Networks (IPSN)*, pages 83-94, April 2014.
 - **Each photo** is stored untouched as `uploads/<image_id>.<ext>` next to
   `uploads/<image_id>.json`. The id is `f` plus the first 8 hex digits of the file's SHA-256,
   so uploading the same photo again updates its label instead of adding a copy.
@@ -200,7 +217,7 @@ registration box and an aircraft-type search box.
 |---|---|---|
 | GET | `/contribute` | The page |
 | GET | `/contribute/config` | Aircraft types for the search box, upload limit |
-| GET | `/contribute/registration?value=` | A typed registration in its stored form |
+| GET | `/contribute/registration?value=` | A typed registration in its stored form, and its aircraft type(s) from the aircraft database |
 | GET | `/contribute/names` | The contributor names to pick from |
 | GET | `/contribute/registrations` | Registrations saved so far and their aircraft type |
 | POST | `/contribute` | One photo (JPEG, PNG or WebP, up to 30 MB) and its labels |

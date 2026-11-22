@@ -51,6 +51,7 @@
     button.primary { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font-size:15px; cursor:pointer; }
     button.primary:disabled { opacity:.5; cursor:default; }
     #status { color:var(--muted); font-size:14px; }
+    .credit { color:var(--muted); font-size:12px; text-align:center; }
     #list:empty + #bar { display:none; }
     @media (max-width:560px) { .row { grid-template-columns:72px minmax(0,1fr) 28px; } .row img { width:72px; height:54px; } .fields { grid-template-columns:1fr; } }
   </style>
@@ -95,6 +96,7 @@
     </div>
   </div>
   <datalist id="known-regs"></datalist>
+  <p class="credit">Aircraft types by registration: <a href="https://opensky-network.org">The OpenSky Network</a>.</p>
 </main>
 <script>
   const $ = id => document.getElementById(id);
@@ -151,7 +153,7 @@
 
   // ---------- One row per photo ----------
   function addRow(file) {
-    const row = { file, url: URL.createObjectURL(file), variant: null, saved: false, active: 0, matches: [] };
+    const row = { file, url: URL.createObjectURL(file), variant: null, saved: false, active: 0, matches: [], candidates: [] };
     const mb = (file.size / 1048576).toFixed(1);
     row.reg = h('input', { type: 'text', placeholder: 'Registration, such as N12345', maxLength: 12, autocomplete: 'off' });
     row.reg.setAttribute('list', 'known-regs');
@@ -185,7 +187,7 @@
     row.reg.onchange = () => checkRegistration(row);
     row.noReg.onchange = () => {
       row.reg.disabled = row.noReg.checked;
-      if (row.noReg.checked) { row.reg.value = ''; row.reg.classList.remove('bad'); note(row, ''); }
+      if (row.noReg.checked) { row.reg.value = ''; row.candidates = []; row.reg.classList.remove('bad'); note(row, ''); }
       refresh();
     };
     row.copy.onclick = () => copyFromAbove(row);
@@ -213,7 +215,10 @@
   }
 
   function openOptions(row) {
-    row.matches = [...search(row.type.value), { variant: state.other, label: 'Other / not listed', aliases: [] }];
+    // Nothing typed yet and the aircraft database narrowed it down: show those types first.
+    const narrowed = !row.type.value.trim() && row.candidates.length;
+    const found = narrowed ? state.classes.filter(c => row.candidates.includes(c.variant)) : search(row.type.value);
+    row.matches = [...found, { variant: state.other, label: 'Other / not listed', aliases: [] }];
     row.active = 0;
     drawOptions(row);
     row.options.classList.add('open');
@@ -265,19 +270,35 @@
 
   async function checkRegistration(row) {
     const typed = row.reg.value.trim();
-    if (!typed) return;
+    if (!typed) { row.candidates = []; return; }
     try {
       const r = await fetch('/contribute/registration?value=' + encodeURIComponent(typed));
       const d = await r.json();
       if (!r.ok) { row.reg.classList.add('bad'); return note(row, d.detail, 'err'); }
       row.reg.value = d.registration;
       const known = state.known[d.registration];
+      // What the aircraft database says: one type when it is sure, several when it is not.
+      const types = d.types || [];
+      const listed = types.map(typeLabel).join(' or ');
+      row.candidates = types.length > 1 ? types : [];
+      // A type the database filled in may be replaced when the registration is corrected.
+      const free = !row.variant || row.variant === row.filled;
       if (known && !row.variant) {
         if (known.startsWith('other:')) { setVariant(row, state.other, 'Other / not listed'); row.otherType.value = known.slice(6).trim(); }
         else setVariant(row, known, typeLabel(known));
         note(row, `Filled in from an earlier upload of ${d.registration}.`, 'ok');
       } else if (known && known !== currentType(row)) {
         note(row, `${d.registration} was saved earlier as ${typeLabel(known)}. Check which is right.`, 'warn');
+      } else if (!known && free && types.length === 1) {
+        setVariant(row, types[0], typeLabel(types[0]));
+        row.filled = types[0];
+        note(row, 'Filled in from the aircraft database. Check it against the photo.', 'ok');
+      } else if (!known && free && types.length > 1) {
+        setVariant(row, null, '');
+        note(row, `The aircraft database lists ${d.registration} as ${listed}. Pick the right one.`, 'warn');
+        if (document.activeElement === row.type) openOptions(row);
+      } else if (!known && types.length && !types.includes(row.variant)) {
+        note(row, `The aircraft database lists ${d.registration} as ${listed}. Check which is right.`, 'warn');
       } else if (!d.recognised) {
         note(row, 'This does not match a known national format. Check it against the photo.', 'warn');
       } else note(row, '');
@@ -294,6 +315,7 @@
     row.reg.disabled = above.noReg.checked;
     row.reg.value = above.reg.value;
     row.otherType.value = above.otherType.value;
+    row.candidates = above.candidates;
     setVariant(row, above.variant, above.type.value);
     note(row, '');
   }
