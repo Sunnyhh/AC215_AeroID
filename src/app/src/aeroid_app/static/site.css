@@ -1,0 +1,94 @@
+/* AeroID shared styles: colours, type, navigation, buttons and cards.
+   Every page links this file, so a new page only adds its own layout rules. */
+
+:root {
+  --navy: #0B1B2B;        /* ink on light surfaces, and the dark surface itself */
+  --navy-2: #13293F;      /* panels on the dark surface */
+  --navy-3: #1D3550;      /* photo placeholders */
+  --navy-line: #24405C;
+  --yellow: #FFC61A;      /* fills only: dark text on it, never yellow text on white */
+  --ground: #F2F4F7;
+  --card: #FFFFFF;
+  --line: #D5DBE3;
+  --muted: #4A5868;       /* secondary text on light surfaces */
+  --on-dark: #C9D4E0;     /* body text on the dark surface */
+  --on-dark-muted: #A9B8C8;
+  --link: #0B4FA8;
+  --ok-bg: #E3F3EA;
+  --ok: #0F5C36;
+  --warn-bg: #FFF1D6;
+  --warn: #7A4A00;
+  --err: #B3261E;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --body: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "B612 Mono", ui-monospace, Menlo, monospace;
+  --wrap: 1200px;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--body); font-size: 17px; line-height: 1.5;
+       color: var(--navy); background: var(--ground); }
+a { color: var(--link); }
+a:hover { color: #08397A; }
+h1, h2, h3, p { margin: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.light :focus-visible, main :focus-visible { outline-color: var(--link); }
+
+.wrap { max-width: var(--wrap); margin: 0 auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden;
+           clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Type ---------- */
+.display { font-family: var(--display); font-weight: 700; line-height: 1; text-transform: uppercase; }
+.eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; color: var(--muted); }
+.muted { color: var(--muted); }
+
+/* ---------- Navigation ---------- */
+.nav { background: var(--navy); border-bottom: 1px solid var(--navy-line); padding: 0 32px;
+       display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
+.nav a { color: var(--on-dark); text-decoration: none; font-weight: 600; font-size: 16px;
+         display: inline-flex; align-items: center; min-height: 56px;
+         border-bottom: 3px solid transparent; }
+.nav a:hover { color: #FFFFFF; }
+.nav a[aria-current="page"] { color: var(--yellow); border-bottom-color: var(--yellow); }
+.nav .logo { font-family: var(--display); font-size: 26px; font-weight: 700;
+             letter-spacing: 0.06em; color: #FFFFFF; margin-right: 12px; }
+.nav .logo span { color: var(--yellow); }
+.nav .push { margin-left: auto; }
+
+/* ---------- Buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px;
+       padding: 0 22px; border-radius: 10px; border: 1px solid transparent;
+       font-family: inherit; font-size: 17px; font-weight: 600; text-decoration: none;
+       cursor: pointer; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn-yellow { background: var(--yellow); color: var(--navy); }
+.btn-yellow:hover { color: var(--navy); background: #FFD24D; }
+.btn-navy { background: var(--navy); color: #FFFFFF; }
+.btn-navy:hover { color: #FFFFFF; background: var(--navy-2); }
+.btn-ghost-dark { background: transparent; color: #FFFFFF; border-color: #5E7A96; }
+.btn-ghost-dark:hover { color: #FFFFFF; border-color: #FFFFFF; }
+
+/* ---------- Cards and badges ---------- */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+.card-dark { background: var(--navy); color: #FFFFFF; border-radius: 14px; padding: 24px; }
+.badge { display: inline-flex; align-items: center; align-self: flex-start; font-weight: 600;
+         font-size: 15px; padding: 6px 12px; border-radius: 99px; }
+.badge-yellow { background: var(--yellow); color: var(--navy); }
+.badge-ok { background: var(--ok-bg); color: var(--ok); }
+.badge-warn { background: var(--warn-bg); color: var(--warn); }
+.plate { align-self: flex-start; font-family: var(--mono); font-size: 34px; letter-spacing: 0.06em;
+         background: var(--navy); color: var(--yellow); padding: 10px 18px; border-radius: 8px; }
+
+/* ---------- Footer ---------- */
+.footer { background: var(--navy); color: var(--on-dark); padding: 32px; }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center;
+                justify-content: space-between; }
+.footer .team { flex-basis: 100%; font-family: var(--mono); font-size: 13px; color: var(--on-dark-muted); }
+
+@media (max-width: 600px) {
+  .nav { padding: 0 16px; gap: 0 20px; }
+  .footer { padding: 24px 16px; }
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AeroID: coming soon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=B612+Mono&display=swap">
+  <link rel="stylesheet" href="/static/site.css">
+  <style>
+    body { min-height: 100vh; display: flex; flex-direction: column; background: var(--navy); }
+    .soon-page { flex: 1; color: #FFFFFF; padding: 72px 32px; display: flex; align-items: center; }
+    .soon-page .wrap { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+    .soon-page .eyebrow { color: var(--yellow); }
+    .soon-page h1 { font-size: clamp(52px, 9vw, 96px); }
+    .soon-page p { font-size: 20px; color: var(--on-dark); max-width: 560px; }
+    .footer { border-top: 1px solid var(--navy-line); }
+    @media (max-width: 600px) { .soon-page { padding: 48px 16px; } }
+  </style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Main">
+  <a class="logo" href="/" aria-label="AeroID home">AERO<span>ID</span></a>
+  <a href="/">Identify</a>
+  <a href="/hangar">Hangar</a>
+  <a href="/play">Play</a>
+  <a href="/gallery">Gallery</a>
+  <a href="/ask">Ask</a>
+  <a class="push" href="/contribute">Contribute</a>
+</nav>
+
+<main class="soon-page">
+  <div class="wrap">
+    <div class="eyebrow">COMING SOON</div>
+    <h1 class="display" id="name">Coming soon</h1>
+    <p id="about">This part of AeroID is still being built.</p>
+    <a class="btn btn-yellow" href="/">Identify an aircraft</a>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="team">HARVARD AC 215 · TEAM 100</div>
+  </div>
+</footer>
+
+<script>
+  // One page stands in for every feature that is not built yet; the address says which.
+  const FEATURES = {
+    '/hangar': ['Hangar', 'Every type you identify will become a trading card. Flip it for the story, the specs and how to spot one.'],
+    '/play': ['Beat the model', 'Same photo, same question. See whether you or AeroID names the plane correctly.'],
+    '/gallery': ['Gallery', 'Field photos taken by the team, each one labelled by type and registration.'],
+    '/ask': ['Ask AeroID', 'Ask how to tell an A350 from a 787, or why the model made the call it did.'],
+  };
+  const path = location.pathname.replace(/\/$/, '');
+  const feature = FEATURES[path];
+  if (feature) {
+    document.getElementById('name').textContent = feature[0];
+    document.getElementById('about').textContent = feature[1];
+    document.title = `AeroID: ${feature[0]} (coming soon)`;
+    const link = document.querySelector(`.nav a[href="${path}"]`);
+    if (link) link.setAttribute('aria-current', 'page');
+  }
+</script>
+</body>
+</html>

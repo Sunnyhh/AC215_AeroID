@@ -73,6 +73,17 @@ def test_index_served():
     assert r.status_code == 200 and "AeroID" in r.text
 
 
+def test_stylesheet_served():
+    r = client.get("/static/site.css")
+    assert r.status_code == 200 and "text/css" in r.headers["content-type"]
+
+
+def test_planned_pages_show_coming_soon():
+    for path in ("/hangar", "/play", "/gallery", "/ask"):
+        r = client.get(path)
+        assert r.status_code == 200 and "COMING SOON" in r.text
+
+
 def test_predict_without_model_returns_stub():
     r = client.post("/predict", files={"file": ("plane.png", PNG, "image/png")})
     assert r.status_code == 200

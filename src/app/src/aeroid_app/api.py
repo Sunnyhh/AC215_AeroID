@@ -132,6 +132,17 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+# Pages that are planned but not built yet. They all serve the same "coming soon"
+# page, which reads the address to say which feature it stands for. When a feature is
+# built, give it its own route and page and remove its line here.
+@app.get("/hangar", include_in_schema=False)
+@app.get("/play", include_in_schema=False)
+@app.get("/gallery", include_in_schema=False)
+@app.get("/ask", include_in_schema=False)
+def coming_soon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "soon.html")
+
+
 @app.get("/health")
 def health() -> dict:
     predictor = get_predictor()
