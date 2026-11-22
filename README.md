@@ -4,22 +4,54 @@
 
 AeroID identifies aircraft variants (for example *Boeing 737-800* vs *737-900*) from photographs.
 A containerised pipeline ingests, preprocesses and versions the FGVC-Aircraft dataset and fine-tunes a
-pretrained Vision Transformer. As of Milestone 3 the model trains on Vertex AI with W&B tracking, an
-automated Vertex AI Pipeline runs preprocess → train → evaluate, and a FastAPI service on Cloud Run
-serves predictions with Cloud Logging and alerting:
+pretrained Vision Transformer on Vertex AI with W&B tracking. In **Milestone 4**, AeroID adds a
+dedicated containerized React frontend (`src/frontend`), an upgraded contract-first modular FastAPI
+inference pipeline (`src/app/pipeline`), and a complete Application Design Document:
 
-- **Live service:** https://aeroid-app-327757858675.us-central1.run.app (Swagger at `/docs`)
+- **Application Design Document (MS4):** [`AeroID_Application_Design_Document.pdf`](docs/milestone4/AeroID_Application_Design_Document.pdf) ([Markdown version](docs/milestone4/DESIGN.md))
+- **Local App (single command):** `docker compose up --build` → Frontend at http://localhost:3000 · API at http://localhost:8000 (Swagger at `/docs`)
+- **Live Cloud Run (MS3):** https://aeroid-app-327757858675.us-central1.run.app
 - **Best model:** `vit-s16-384-box-strong-e30`, 70.9% validation mean per-class accuracy over 100 variants
+
+## Quick Start (Milestone 4 — Single Command)
+
+Start the full user-facing application (React/Nginx frontend on `:3000` + FastAPI backend on `:8000`)
+with zero manual configuration:
+
+```bash
+git clone git@github.com:sunnyhh/AC215_AeroID.git
+cd AC215_AeroID
+git switch milestone4
+docker compose up --build   # or: make up
+```
+
+- **Frontend:** http://localhost:3000 (`/` photo-first Identify UI, `/contribute` field dataset uploader, Supported aircraft, History & Technical details drawers)
+- **Backend API:** http://localhost:8000 (`/health`, `/catalog`, `/predict`, `/feedback`, `/docs`)
+
+If trained weights exist under `data/runs/<run>/` (or `AEROID_MODEL_URI` is set in `.env`; see
+[`.env.example`](.env.example)), the backend serves live ViT inference automatically. On a fresh clone
+without weights, the stack starts cleanly in **Stub Mode** with a single-line notice so every screen
+and flow can be tested immediately.
+
+## Milestone 4 Highlights (Objectives 1 & 2)
+
+| Area | What changed since MS3 | Where |
+|---|---|---|
+| **Application Design Document** | Solution & technical architecture, data flow & sequence diagrams, UI evolution, API v2 contract, code organization, and known limitations (Markdown + 9-page PDF) | [`docs/milestone4/DESIGN.md`](docs/milestone4/DESIGN.md), [`AeroID_Application_Design_Document.pdf`](docs/milestone4/AeroID_Application_Design_Document.pdf) |
+| **Dedicated Frontend Container** | React 19 + Vite + TypeScript + Tailwind CSS v4 (self-hosted IBM Plex Sans/Mono, archival paper & aviation navy palette, zero CDN dependencies), served via Nginx on `:3000` proxying `/api/*` → `app:8000`. Features auto-run uploads, a **3-outcome CC0 sample tour** (*Exact match*, *Family only*, *Outside the model*), a locked 1:1 square adjustable frame on the photo (undimmed on confident answers; optional `Focus map`), deduplicated `Manufacturer / Family / Variant` depth meter with source attribution, to-scale fuselage bars under the photo, one unified `Confirm` list, above-the-fold registration box backed by clearly labelled demo records + conflict state, **Aircraft Profile** drawers, toggleable **Details** drawer, migrated `/contribute`, Catalog, and History | [`src/frontend/`](src/frontend/README.md) |
+| **Modular Pluggable Pipeline** | Refactored `/predict` into a lifespan-cached 5-stage `AeroIdPipeline` (`Vision`, `OCR`, `Registry`, `Router`, `Synthesis`) using a unified `PipelineContext`, `asyncio.to_thread` non-blocking inference, concurrent ViT ‖ OCR execution, server-side crop, optional `user_registration` + `DemoRegistryStage` (`stub` / 7 sample records), explicit `conflict` reconciliation, exact `model_view_box` & 12-layer ViT attention rollout, backend subcode resolution (`A320-214 → A320`), self-contained `FinalResult`, `GET /catalog`, `POST /feedback`, and 81 pytest tests + `ruff` | [`src/app/`](src/app/README.md) |
+| **Single-Command Local Stack** | `docker compose up --build` starts `app` + `frontend` by default; `data-pipeline` and `model` moved to `profiles: [pipeline]` | [`docker-compose.yml`](docker-compose.yml), [`Makefile`](Makefile) |
 
 ## Setup
 
-All work for the current milestone happens through PRs into `milestone3`. Leave `main` untouched until the milestone is submitted.
+All work for the current milestone happens through PRs into `milestone4`. Leave `main` untouched until the milestone is submitted.
 
 ### 1. Prerequisites
 
 - Git
 - [Docker Desktop](https://docs.docker.com/get-docker/) (or Docker Engine with the Compose plugin on a VM)
-- [uv](https://docs.astral.sh/uv/) 0.12 or newer, only if you want to run code outside Docker
+- [Node.js 22+](https://nodejs.org/) only if running `src/frontend` natively outside Docker
+- [uv](https://docs.astral.sh/uv/) 0.12 or newer, only if you want to run Python packages outside Docker
   (`curl -LsSf https://astral.sh/uv/install.sh | sh`, or `brew install uv`)
 - Python 3.11 (uv installs it automatically if missing)
 
@@ -31,7 +63,7 @@ Check `uv --version`. If you have Anaconda, its own older `uv` may shadow the ne
 ```bash
 git clone git@github.com:sunnyhh/AC215_AeroID.git
 cd AC215_AeroID
-git switch milestone3
+git switch milestone4
 ```
 
 ### 3. Get the FGVC-Aircraft archive
@@ -58,10 +90,10 @@ The ingest stage verifies the archive's MD5 (`d4acdd33327262359767eeaa97a4f732`)
 
 The dataset is licensed for non-commercial research only. Do not redistribute the images or display them in the application.
 
-### 4. Run the pipeline
+### 4. Run the ML pipeline (optional locally)
 
 ```bash
-make run          # or: docker compose up --build
+make run          # = docker compose --profile pipeline up --build --abort-on-container-failure data-pipeline model
 ```
 
 See [Running the Pipeline](#running-the-pipeline) for what this does and how to customise it.
@@ -96,10 +128,10 @@ API keys go in a `.env` file at the repository root. It is gitignored. Never com
 
 ## Running the Pipeline
 
-One command builds the images and runs the three stages in order:
+One command builds the ML images and runs the three offline stages in order:
 
 ```bash
-make run          # = docker compose up --build --abort-on-container-failure
+make run          # = docker compose --profile pipeline up --build --abort-on-container-failure data-pipeline model
 ```
 
 | Stage | Container | Reads | Writes |
@@ -366,44 +398,54 @@ make run
 
 ```
 AC215_AeroID/
-├── docker-compose.yml        # the end-to-end pipeline (data-pipeline -> model; app behind a profile)
-├── Makefile                  # make run / pipeline / train / app / logs / evidence
+├── docker-compose.yml        # default: app (:8000) + frontend (:3000); ML under profiles: [pipeline]
+├── .env.example              # optional weight/threshold overrides (none needed by default)
+├── Makefile                  # make up / build / run / pipeline / train / test-app / check-frontend
 ├── README.md
-├── vertex/                   # train_job.yaml (Objective 1), pipeline.py + tests (Objective 3)
+├── vertex/                   # train_job.yaml (MS3 Obj 1), pipeline.py + tests (MS3 Obj 3)
 ├── monitoring/               # Cloud Monitoring alert policy
 ├── docs/
-│   ├── app_wireframe.md      # app screens and request flow
+│   ├── app_wireframe.md      # MS2 app wireframe and request flow
 │   ├── milestone2/           # experiment log, run artifacts, screenshots
-│   └── milestone3/           # MS3 evidence: screenshots, pipeline_run.json
+│   ├── milestone3/           # MS3 evidence: screenshots, pipeline_run.json
+│   └── milestone4/           # Deliverable 1: DESIGN.md, 9-page PDF, live screenshots
 ├── notebooks/
 │   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
 │   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)
 ├── src/
-│   ├── data_pipeline/        # container 1: ingest + preprocess
+│   ├── frontend/             # container 1: React + Vite + TS + Tailwind + Nginx (:3000)
+│   │   ├── Dockerfile
+│   │   ├── nginx.conf        # SPA fallback + /api/ reverse proxy -> app:8000
+│   │   ├── public/samples/   # 3 CC0 aircraft sample photos + attribution manifest
+│   │   └── src/              # Identify, CropCanvas, AnswerPanel, Contribute, Catalog/History/Details drawers
+│   ├── app/                  # container 2: FastAPI backend API (:8000)
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml, uv.lock
+│   │   ├── tests/            # 81 pytest tests: API v2 contract, attention rollout, registry cache, pipeline protocols, feedback, contribute
+│   │   └── src/aeroid_app/
+│   │       ├── api.py        # /, /health, /catalog, /predict, /feedback, CORS, structured logs
+│   │       ├── model.py      # ViT loader (local/GCS), server crop, top-K, family rollup
+│   │       ├── taxonomy.py   # 197-class taxonomy + backend subcode resolver
+│   │       ├── feedback.py   # request_id-linked JSONL verdict store
+│   │       ├── pipeline/     # schemas.py, stages.py (PipelineContext), orchestrator.py (singleton)
+│   │       └── contribute.py # /contribute/* field dataset API
+│   ├── data_pipeline/        # container 3 (pipeline profile): ingest + preprocess + convert-2026
 │   │   ├── Dockerfile
 │   │   ├── pyproject.toml, uv.lock
 │   │   └── src/aeroid_data_pipeline/
-│   │       ├── cli.py        # aeroid-data-pipeline {ingest|preprocess|run}; local path or gs:// root
+│   │       ├── cli.py        # aeroid-data-pipeline {ingest|preprocess|run|convert-2026}
 │   │       ├── gcs.py        # bucket download/upload helpers
 │   │       ├── ingest.py     # verify MD5, extract archive, write INGEST.json
 │   │       ├── preprocess.py # validate labels, crop + resize, manifest, DATASET_VERSION.json
 │   │       └── common.py
-│   ├── model/                # container 2: training + evaluation (laptop, Docker, or Vertex AI)
-│   │   ├── Dockerfile
-│   │   ├── pyproject.toml, uv.lock
-│   │   └── src/aeroid_model/
-│   │       ├── data.py       # torchvision transforms
-│   │       ├── eval.py       # aeroid-model-eval: score val + test, write eval.json, attach to W&B
-│   │       ├── gcs.py        # bucket download/upload helpers
-│   │       └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
-│   └── app/                  # container 3: FastAPI backend + upload page, serves the trained ViT
+│   └── model/                # container 4 (pipeline profile): training + evaluation (laptop, Docker, Vertex AI)
 │       ├── Dockerfile
 │       ├── pyproject.toml, uv.lock
-│       ├── tests/            # pytest: routes and response contract
-│       └── src/aeroid_app/
-│           ├── api.py        # /predict, /health, JSON request logs
-│           ├── model.py      # load run from GCS, inference transform
-│           └── static/index.html
+│       └── src/aeroid_model/
+│           ├── data.py       # torchvision transforms
+│           ├── eval.py       # aeroid-model-eval: score val + test, write eval.json, attach to W&B
+│           ├── gcs.py        # bucket download/upload helpers
+│           └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
 └── data/                     # gitignored
     ├── archive/              # fgvc-aircraft-2013b.tar.gz
     ├── raw/                  # extracted dataset + INGEST.json
