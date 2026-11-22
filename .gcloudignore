@@ -1,0 +1,31 @@
+# What `gcloud builds submit` leaves out when it uploads the repo root for the
+# one-container image (cloudbuild.yaml + Dockerfile.cloudrun). Only src/app and
+# src/frontend are needed for that build.
+
+.git
+.gitignore
+.env
+.claude/
+.vscode/
+
+# Large or unrelated folders
+/data/
+/docs/
+/notebooks/
+/vertex/
+/monitoring/
+/src/model/
+/src/data_pipeline/
+
+# Installed packages, build output and caches
+node_modules/
+dist/
+coverage/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.pt
+*.pth
+.DS_Store

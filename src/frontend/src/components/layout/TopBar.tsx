@@ -1,6 +1,16 @@
 import type { HealthResponse } from '../../api/types';
 
-export type AppRoute = 'identify' | 'contribute';
+/** Every page the top bar can switch to. App.tsx maps each one to an address. */
+export type AppRoute = 'identify' | 'hangar' | 'play' | 'gallery' | 'ask' | 'contribute';
+
+/** The feature pages, in the order they appear on the left of the bar. */
+const NAV: { route: AppRoute; label: string }[] = [
+  { route: 'identify', label: 'Identify' },
+  { route: 'hangar', label: 'Hangar' },
+  { route: 'play', label: 'Play' },
+  { route: 'gallery', label: 'Gallery' },
+  { route: 'ask', label: 'Ask' },
+];
 
 interface TopBarProps {
   route: AppRoute;
@@ -13,6 +23,17 @@ interface TopBarProps {
   onOpenDetails: () => void;
 }
 
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal';
+
+/** One link in the bar; the current page is yellow with a yellow underline. */
+function navClass(active: boolean): string {
+  return `inline-flex min-h-14 items-center border-b-[3px] text-[15px] font-semibold transition-colors ${FOCUS} ${
+    active ? 'border-signal text-signal' : 'border-transparent text-on-dark hover:text-white'
+  }`;
+}
+
+const TOOL_CLASS = `inline-flex min-h-11 items-center text-sm font-medium text-on-dark-muted transition-colors hover:text-white ${FOCUS}`;
+
 export function TopBar({
   route,
   onNavigate,
@@ -24,87 +45,54 @@ export function TopBar({
   onOpenDetails,
 }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-surface">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6">
+    <header className="sticky top-0 z-30 border-b border-navy-line bg-navy">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-x-6">
           <button
             type="button"
             onClick={() => onNavigate('identify')}
-            className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-ink hover:text-accent focus:outline-none"
+            aria-label="AeroID home"
+            className={`inline-flex min-h-14 items-center font-display text-[26px] font-bold tracking-wider text-white ${FOCUS}`}
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-              className="text-accent"
-            >
-              <path
-                d="M2.5 14.5L11.5 3.5H16.5L13.5 14.5H2.5Z"
-                fill="currentColor"
-                fillOpacity="0.16"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              />
-              <path d="M2.5 16.5H17.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-            AeroID
+            AERO<span className="text-signal">ID</span>
           </button>
 
-          <nav aria-label="Primary" className="flex items-center gap-5 text-sm">
-            <button
-              type="button"
-              onClick={() => onNavigate('identify')}
-              aria-current={route === 'identify' ? 'page' : undefined}
-              className={`py-1 font-medium transition-colors ${
-                route === 'identify'
-                  ? 'text-ink underline decoration-accent decoration-2 underline-offset-8'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Identify
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('contribute')}
-              aria-current={route === 'contribute' ? 'page' : undefined}
-              className={`py-1 font-medium transition-colors ${
-                route === 'contribute'
-                  ? 'text-ink underline decoration-accent decoration-2 underline-offset-8'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Contribute
-            </button>
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-x-5">
+            {NAV.map((item) => (
+              <button
+                key={item.route}
+                type="button"
+                onClick={() => onNavigate(item.route)}
+                aria-current={route === item.route ? 'page' : undefined}
+                className={navClass(route === item.route)}
+              >
+                {item.label}
+              </button>
+            ))}
           </nav>
         </div>
 
-        <div className="flex items-center gap-4 text-sm">
-          <button
-            type="button"
-            onClick={onOpenCatalog}
-            className="font-medium text-ink-secondary transition-colors hover:text-ink"
-          >
+        <div className="flex flex-wrap items-center gap-x-5">
+          <button type="button" onClick={onOpenCatalog} className={TOOL_CLASS}>
             <span className="hidden sm:inline">Supported aircraft</span>
             <span className="sm:hidden">Catalog</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenHistory}
-            className="font-medium text-ink-secondary transition-colors hover:text-ink"
-          >
+          <button type="button" onClick={onOpenHistory} className={TOOL_CLASS}>
             History{historyCount > 0 ? ` (${historyCount})` : ''}
+          </button>
+
+          <button type="button" onClick={onOpenDetails} className={TOOL_CLASS}>
+            Details
           </button>
 
           <button
             type="button"
-            onClick={onOpenDetails}
-            className="rounded-md border border-rule px-2.5 py-1 text-sm font-medium text-ink-secondary transition-colors hover:border-rule-strong hover:text-ink"
+            onClick={() => onNavigate('contribute')}
+            aria-current={route === 'contribute' ? 'page' : undefined}
+            className={navClass(route === 'contribute')}
           >
-            Details
+            Contribute
           </button>
         </div>
       </div>
