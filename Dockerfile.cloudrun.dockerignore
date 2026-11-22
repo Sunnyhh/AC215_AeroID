@@ -1,0 +1,18 @@
+# Used only when building Dockerfile.cloudrun locally from the repo root
+# (Cloud Build uploads are trimmed by .gcloudignore instead).
+.git
+.env
+data
+docs
+notebooks
+vertex
+monitoring
+src/model
+src/data_pipeline
+**/node_modules
+**/dist
+**/coverage
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

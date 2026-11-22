@@ -8,10 +8,6 @@ import type { AircraftTypeTarget } from '../drawers/AircraftTypeDrawer';
 interface AnswerPanelProps {
   result: PredictResponse;
   catalogClasses: ContributeClass[];
-  userRegistration: string;
-  canLookupRegistration: boolean;
-  loading: boolean;
-  onRegistrationSubmit: (registration: string) => void;
   onOpenAircraftType: (target: AircraftTypeTarget) => void;
   onOpenCatalog: () => void;
   onOpenDetails: () => void;
@@ -122,10 +118,6 @@ function TaxonomyMeter({ result }: { result: PredictResponse }) {
 export function AnswerPanel({
   result,
   catalogClasses,
-  userRegistration,
-  canLookupRegistration,
-  loading,
-  onRegistrationSubmit,
   onOpenAircraftType,
   onOpenCatalog,
   onOpenDetails,
@@ -138,9 +130,6 @@ export function AnswerPanel({
   const [correctVariant, setCorrectVariant] = useState<string | null>(null);
   const [typeText, setTypeText] = useState('');
   const [otherText, setOtherText] = useState('');
-  const [regDraft, setRegDraft] = useState(
-    userRegistration || result.user_registration || ocr.registration || '',
-  );
 
   const indexedClasses = indexClasses(catalogClasses);
 
@@ -195,11 +184,6 @@ export function AnswerPanel({
         : correctVariant || typeText.trim();
     if (!chosen) return;
     await confirmChoice(chosen, typeText.trim() || chosen, false);
-  };
-
-  const handleRegFormSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    onRegistrationSubmit(regDraft.trim());
   };
 
   const aboutTarget: AircraftTypeTarget | null =
@@ -292,63 +276,10 @@ export function AnswerPanel({
         </div>
       </section>
 
-      {/* 2. Optional Registration Prior — placed right under the answer (above the fold) */}
-      {canLookupRegistration && (
-        <section aria-label="Registration lookup" className="py-4">
-          <form onSubmit={handleRegFormSubmit} className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor="reg-input" className="text-sm font-medium text-ink-muted">
-                {activeRegistration ? 'Tail registration' : 'Know the registration? (optional)'}
-              </label>
-              {isDemoRegistry && (
-                <span className="text-[11px] text-ink-muted">Demo data · 7 sample records</span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                id="reg-input"
-                type="text"
-                value={regDraft}
-                onChange={(e) => setRegDraft(e.target.value)}
-                placeholder="Enter tail number (e.g. F-GKXV)"
-                className="h-9 flex-1 rounded-md border border-rule-strong bg-surface px-3 font-mono text-sm uppercase tracking-wide text-ink placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-ink-muted focus:border-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={loading || !regDraft.trim()}
-                className="h-9 rounded-md border border-accent bg-accent px-3.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
-              >
-                Check
-              </button>
-              {userRegistration && (
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => {
-                    setRegDraft('');
-                    onRegistrationSubmit('');
-                  }}
-                  className="text-xs text-ink-muted hover:text-ink"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            {registry.status === 'no_match' && activeRegistration && (
-              <p className="text-xs text-ink-muted">
-                <span className="font-mono text-ink">{activeRegistration}</span> is not in the 7
-                demo airframe records. Live registry lookup is planned for Milestone 5.
-              </p>
-            )}
-            {ocr.status === 'not_configured' && !activeRegistration && (
-              <p className="text-xs text-ink-muted">
-                Automatic tail-number reading is not enabled in this build.
-              </p>
-            )}
-          </form>
-
-          {hasRegistryRecord && !isConflict && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-2.5 text-xs">
+      {/* 2. What the registry says, shown only when a registration was read and found */}
+      {hasRegistryRecord && !isConflict && (
+        <section aria-label="Registry record" className="py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-ink-muted">
                 {isDemoRegistry ? 'Demo registry record' : 'Registry record'}:{' '}
                 <strong className="font-medium text-ink">{registry.aircraft_type}</strong>
@@ -358,7 +289,6 @@ export function AnswerPanel({
                 <span className={`font-medium ${agreementLabel.tone}`}>{agreementLabel.text}</span>
               )}
             </div>
-          )}
         </section>
       )}
 

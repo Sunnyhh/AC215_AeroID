@@ -11,10 +11,24 @@ import { DetailsDrawer } from './components/drawers/DetailsDrawer';
 import { HistoryDrawer } from './components/drawers/HistoryDrawer';
 import { IdentifyPage } from './components/identify/IdentifyPage';
 import { TopBar, type AppRoute } from './components/layout/TopBar';
+import { ComingSoonPage } from './components/soon/ComingSoonPage';
 import { useSessionHistory } from './hooks/useSessionHistory';
 
+/** The address of each page. Identify is the home page. */
+const ROUTE_PATHS: Record<AppRoute, string> = {
+  identify: '/',
+  hangar: '/hangar',
+  play: '/play',
+  gallery: '/gallery',
+  ask: '/ask',
+  contribute: '/contribute',
+};
+
 function routeFromPath(pathname: string): AppRoute {
-  return pathname.startsWith('/contribute') ? 'contribute' : 'identify';
+  const match = (Object.keys(ROUTE_PATHS) as AppRoute[]).find(
+    (route) => route !== 'identify' && pathname.startsWith(ROUTE_PATHS[route]),
+  );
+  return match ?? 'identify';
 }
 
 export function App() {
@@ -35,7 +49,7 @@ export function App() {
 
   const navigate = useCallback((next: AppRoute) => {
     setRoute(next);
-    const targetPath = next === 'contribute' ? '/contribute' : '/';
+    const targetPath = ROUTE_PATHS[next];
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -120,6 +134,8 @@ export function App() {
       <main className="flex-1">
         {route === 'contribute' ? (
           <ContributePage onGoIdentify={() => navigate('identify')} />
+        ) : route !== 'identify' ? (
+          <ComingSoonPage route={route} onGoIdentify={() => navigate('identify')} />
         ) : (
           <IdentifyPage
             health={health}
@@ -131,6 +147,7 @@ export function App() {
             onOpenAircraftType={setTypeTarget}
             onOpenCatalog={handleOpenCatalog}
             onOpenDetails={() => setDetailsOpen(true)}
+            onNavigate={navigate}
           />
         )}
       </main>

@@ -228,16 +228,6 @@ export interface FeedbackResponse {
   verdict: 'correct' | 'wrong';
 }
 
-export interface SamplePhoto {
-  id: string;
-  title: string;
-  subtitle: string;
-  file: string;
-  filename: string;
-  license: string;
-  source: string;
-}
-
 export interface HistoryItem {
   id: string;
   timestamp: string;

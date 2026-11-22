@@ -1,0 +1,47 @@
+# AeroID in ONE container, for Cloud Run: the React pages and the API from one server.
+#
+# Local development keeps the two-container setup (docker compose: src/frontend + src/app).
+# This file packages the same code as a single image, because a Cloud Run service runs one
+# container. The backend serves the built pages itself (see src/app/src/aeroid_app/site.py).
+#
+# Build on Cloud Build, from the repo root:
+#   gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v6 .
+# Build locally, from the repo root:
+#   docker build -f Dockerfile.cloudrun -t aeroid/site .
+
+# ---- Stage 1: turn the React source into plain files (HTML, JavaScript, CSS) ----
+FROM node:22-alpine AS frontend
+WORKDIR /frontend
+COPY src/frontend/package.json src/frontend/package-lock.json ./
+RUN npm ci
+COPY src/frontend/index.html src/frontend/tsconfig.json src/frontend/vite.config.ts src/frontend/eslint.config.js ./
+COPY src/frontend/public ./public
+COPY src/frontend/src ./src
+RUN npm run build
+
+# ---- Stage 2: the backend image (same steps as src/app/Dockerfile) plus the built pages ----
+FROM ghcr.io/astral-sh/uv:0.12.10-python3.11-trixie-slim
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/app/.venv \
+    AEROID_DATA_DIR=/data
+
+WORKDIR /app
+
+COPY src/app/pyproject.toml src/app/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-install-project --no-dev
+
+COPY src/app/src ./src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev
+
+# Node is not in this final image: only the files it produced are copied in.
+COPY --from=frontend /frontend/dist /app/frontend
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    PORT=8000 \
+    AEROID_FRONTEND_DIR=/app/frontend
+EXPOSE 8000
+ENTRYPOINT ["aeroid-app"]

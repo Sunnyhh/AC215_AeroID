@@ -14,7 +14,6 @@ Built for a single primary user on the default view—someone uploading an aircr
   - **To-scale fuselage comparison under the photo (Merlin):** Draws proportional vector silhouettes with full cabin doors and overwing exit hatches beneath the hero photo on multi-variant family answers (cited to manufacturer Airport Planning Manuals), keeping the right column to one unified `Confirm` list.
   - **Dedicated aircraft profiles (Merlin / Seek):** Every result and catalog entry links to an **Aircraft Profile** sheet (`About the … →`).
   - **Optional registration prior & conflict reconciliation (iNaturalist / Flightradar24):** Above-the-fold **Know the registration?** field queries 7 explicitly labelled **demo airframe records** (`Demo data`, `/health.stages.registry = "stub"`), demonstrating corroboration, out-of-model override (`Confirm Boeing 787-8`), and explicit **conflict detection** (`Photo and registration disagree`) when a typed registration contradicts the photograph.
-- **3-outcome sample tour:** Bundled CC0 Wikimedia Commons samples walk visitors through an **Exact match** (Emirates A380), **Family only** (Air France A320), and **Outside the model** (post-2013 Boeing 787-8).
 
 ## Screens & Features
 

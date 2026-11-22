@@ -7,7 +7,6 @@ import type {
   HealthResponse,
   PredictResponse,
   RegistrationCheckResponse,
-  SamplePhoto,
 } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
@@ -88,12 +87,6 @@ export async function submitFeedback(params: {
     }),
   });
   return parseJson<FeedbackResponse>(response);
-}
-
-export async function fetchSamples(): Promise<SamplePhoto[]> {
-  const response = await fetch('/samples/samples.json');
-  if (!response.ok) return [];
-  return (await response.json()) as SamplePhoto[];
 }
 
 export async function fetchContributeConfig(): Promise<ContributeConfig> {

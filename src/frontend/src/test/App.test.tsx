@@ -4,6 +4,8 @@ import type { PredictResponse } from '../api/types';
 import { CatalogDrawer } from '../components/drawers/CatalogDrawer';
 import { AnswerPanel } from '../components/identify/AnswerPanel';
 import { FamilyScaleGuide } from '../components/identify/FamilyScaleGuide';
+import { TopBar } from '../components/layout/TopBar';
+import { ComingSoonPage } from '../components/soon/ComingSoonPage';
 import { expandAircraftQuery, indexClasses, searchClasses } from '../lib/taxonomySearch';
 
 function makeResponse(overrides: Partial<PredictResponse> = {}): PredictResponse {
@@ -154,10 +156,6 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
       <AnswerPanel
         result={makeResponse()}
         catalogClasses={[]}
-        userRegistration=""
-        canLookupRegistration
-        loading={false}
-        onRegistrationSubmit={() => {}}
         onOpenAircraftType={onOpenType}
         onOpenCatalog={() => {}}
         onOpenDetails={() => {}}
@@ -192,10 +190,6 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
       <AnswerPanel
         result={a380}
         catalogClasses={[]}
-        userRegistration=""
-        canLookupRegistration
-        loading={false}
-        onRegistrationSubmit={() => {}}
         onOpenAircraftType={() => {}}
         onOpenCatalog={() => {}}
         onOpenDetails={() => {}}
@@ -253,10 +247,6 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
       <AnswerPanel
         result={overridden}
         catalogClasses={[]}
-        userRegistration="PH-TFK"
-        canLookupRegistration
-        loading={false}
-        onRegistrationSubmit={() => {}}
         onOpenAircraftType={() => {}}
         onOpenCatalog={() => {}}
         onOpenDetails={() => {}}
@@ -316,10 +306,6 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
       <AnswerPanel
         result={conflict}
         catalogClasses={[]}
-        userRegistration="G-EUPT"
-        canLookupRegistration
-        loading={false}
-        onRegistrationSubmit={() => {}}
         onOpenAircraftType={() => {}}
         onOpenCatalog={() => {}}
         onOpenDetails={() => {}}
@@ -358,5 +344,38 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
     );
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TopBar & ComingSoonPage', () => {
+  it('links to every page and marks the current one', () => {
+    const onNavigate = vi.fn();
+    render(
+      <TopBar
+        route="hangar"
+        onNavigate={onNavigate}
+        health={null}
+        healthError={false}
+        historyCount={0}
+        onOpenCatalog={() => {}}
+        onOpenHistory={() => {}}
+        onOpenDetails={() => {}}
+      />,
+    );
+    for (const label of ['Identify', 'Hangar', 'Play', 'Gallery', 'Ask', 'Contribute']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'Hangar' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(onNavigate).toHaveBeenCalledWith('play');
+  });
+
+  it('names the planned feature and links back to Identify', () => {
+    const onGoIdentify = vi.fn();
+    render(<ComingSoonPage route="gallery" onGoIdentify={onGoIdentify} />);
+    expect(screen.getByRole('heading', { name: 'Gallery' })).toBeInTheDocument();
+    expect(screen.getByText('COMING SOON')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Identify an aircraft' }));
+    expect(onGoIdentify).toHaveBeenCalled();
   });
 });

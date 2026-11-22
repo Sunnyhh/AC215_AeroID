@@ -1,0 +1,18 @@
+# Build the one-container AeroID image (React pages + API) on Cloud Build and push it to
+# Artifact Registry. It uses the same image name as before, so it deploys to the same
+# Cloud Run service.
+#
+# Run from the repo root:
+#   gcloud builds submit --config cloudbuild.yaml --substitutions _TAG=v6 .
+#   gcloud run deploy aeroid-app --image=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v6 --region=us-central1
+#
+# .gcloudignore (repo root) keeps the dataset and other large folders out of the upload.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]   # the Dockerfile uses BuildKit cache mounts
+    args: ["build", "-f", "Dockerfile.cloudrun",
+           "-t", "us-central1-docker.pkg.dev/$PROJECT_ID/aeroid/app:$_TAG", "."]
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/aeroid/app:$_TAG
+substitutions:
+  _TAG: v1

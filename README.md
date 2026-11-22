@@ -416,7 +416,7 @@ AC215_AeroID/
 │   ├── frontend/             # container 1: React + Vite + TS + Tailwind + Nginx (:3000)
 │   │   ├── Dockerfile
 │   │   ├── nginx.conf        # SPA fallback + /api/ reverse proxy -> app:8000
-│   │   ├── public/samples/   # 3 CC0 aircraft sample photos + attribution manifest
+│   │   ├── public/           # favicon
 │   │   └── src/              # Identify, CropCanvas, AnswerPanel, Contribute, Catalog/History/Details drawers
 │   ├── app/                  # container 2: FastAPI backend API (:8000)
 │   │   ├── Dockerfile
