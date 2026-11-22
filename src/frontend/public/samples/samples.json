@@ -1,0 +1,29 @@
+[
+  {
+    "id": "exact-a380",
+    "title": "Exact match",
+    "subtitle": "Emirates A380",
+    "file": "/samples/emirates_a380.jpg",
+    "filename": "emirates_a380.jpg",
+    "license": "CC0 1.0 (Wikimedia Commons)",
+    "source": "https://commons.wikimedia.org/wiki/File:A6-EDP_Emirates_Airbus_A380-861_taxiing_at_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic11.JPG"
+  },
+  {
+    "id": "family-a320",
+    "title": "Family only",
+    "subtitle": "Air France narrowbody",
+    "file": "/samples/airfrance_a320.jpg",
+    "filename": "airfrance_a320.jpg",
+    "license": "CC0 1.0 (Wikimedia Commons)",
+    "source": "https://commons.wikimedia.org/wiki/File:F-GKXV_AIRFRANCE,_Airbus_A320_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_16may2014,_pic-1.JPG"
+  },
+  {
+    "id": "outside-787",
+    "title": "Outside the model",
+    "subtitle": "Boeing 787-8 · not in 100-class model",
+    "file": "/samples/arkefly_787.jpg",
+    "filename": "arkefly_787.jpg",
+    "license": "CC0 1.0 (Wikimedia Commons)",
+    "source": "https://commons.wikimedia.org/wiki/File:PH-TFK_ArkeFly_Boeing_787-8_Dreamliner_pic7.JPG"
+  }
+]

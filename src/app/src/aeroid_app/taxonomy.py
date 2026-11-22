@@ -15,16 +15,51 @@ OTHER is the one extra choice, for aircraft in neither list.
 """
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).parent
 OTHER = "other"
+_NON_ALNUM = re.compile(r"[^a-z0-9]")
+_AIRBUS_SUBCODE = re.compile(r"^a?(3[0-9]{2})([0-9])[0-9a-z]{2}$")
+_BOEING_SUBCODE = re.compile(r"^b?(7[0-9]7)([0-9])[0-9a-z]{2}$")
 
 
 def display_name(variant: str, manufacturer: str) -> str:
     """"737-800" + "Boeing" -> "Boeing 737-800"; "Boeing 717" stays as it is."""
     return variant if variant.startswith(manufacturer) else f"{manufacturer} {variant}"
+
+
+def family_display_name(family: str, manufacturer: str) -> str:
+    """"A320" + "Airbus" -> "Airbus A320"; "Boeing 737" + "Boeing" -> "Boeing 737"."""
+    if manufacturer == "unknown" or family.startswith(manufacturer):
+        return family
+    return f"{manufacturer} {family}"
+
+
+def normalize_key(text: str) -> str:
+    return _NON_ALNUM.sub("", (text or "").lower())
+
+
+def expand_subcodes(normalized: str) -> list[str]:
+    """Strip Boeing/Airbus engine and customer subcodes to their base variant key.
+
+    Examples:
+      a330343 -> a330300
+      7378as  -> 737800
+      a320214 -> a320
+    """
+    candidates = [normalized]
+    m_airbus = _AIRBUS_SUBCODE.match(normalized)
+    if m_airbus:
+        family, series = m_airbus.group(1), m_airbus.group(2)
+        candidates.append(f"a{family}" if family in {"318", "319", "320", "321"} else f"a{family}{series}00")
+    m_boeing = _BOEING_SUBCODE.match(normalized)
+    if m_boeing:
+        family, series = m_boeing.group(1), m_boeing.group(2)
+        candidates.append(f"{family}{series}00")
+    return candidates
 
 
 @lru_cache(maxsize=1)
@@ -55,3 +90,36 @@ def load_classes() -> list[dict]:
 @lru_cache(maxsize=1)
 def variants() -> frozenset[str]:
     return frozenset(row["variant"] for row in load_classes())
+
+
+@lru_cache(maxsize=1)
+def _lookup_index() -> dict[str, dict]:
+    """Normalized key -> taxonomy entry (exact variants, labels, and aliases)."""
+    index: dict[str, dict] = {}
+    for entry in load_classes():
+        for raw in (entry["variant"], entry["label"], *entry["aliases"]):
+            key = normalize_key(raw)
+            if key and key not in index:
+                index[key] = entry
+    return index
+
+
+def resolve_aircraft_type(raw_type: str) -> dict | None:
+    """Map a free-text registry aircraft type (e.g. 'Airbus A320-214', 'Boeing 737-8AS',
+    'B738', '787-9') onto an AeroID taxonomy entry, or None when unmapped."""
+    if not raw_type or not raw_type.strip():
+        return None
+    index = _lookup_index()
+    full_key = normalize_key(raw_type)
+    candidates = list(expand_subcodes(full_key))
+
+    # Also test without a leading manufacturer prefix (e.g. "Boeing 737-8AS" -> "7378as").
+    parts = raw_type.strip().split(None, 1)
+    if len(parts) == 2:
+        tail_key = normalize_key(parts[1])
+        candidates.extend(expand_subcodes(tail_key))
+
+    for key in candidates:
+        if key in index:
+            return index[key]
+    return None

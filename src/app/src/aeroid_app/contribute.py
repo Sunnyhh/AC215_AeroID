@@ -6,7 +6,6 @@ is stored untouched next to a JSON label record (see storage.py). The data pipel
 `convert-2026` command later turns the records into FGVC-style label files.
 
 Routes:
-  GET  /contribute                page
   GET  /contribute/config         aircraft types for the search box, upload limits
   GET  /contribute/registration   one typed registration -> its stored form, and its
                                   aircraft type when the aircraft database knows it
@@ -27,7 +26,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
 from PIL import Image
 
 from aeroid_app import contributors, registration_types, taxonomy
@@ -35,7 +33,6 @@ from aeroid_app.log import log_event
 from aeroid_app.registration import normalize
 from aeroid_app.storage import get_store, record_type
 
-STATIC_DIR = Path(__file__).parent / "static"
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024  # camera originals are larger than the 10 MB /predict limit
 EXTENSIONS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}  # Pillow format -> file extension
 CONTENT_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
@@ -84,11 +81,6 @@ def inspect_image(data: bytes) -> tuple[str, int, int, str | None]:
 def clean_text(value: str | None, limit: int) -> str:
     """Collapse whitespace and drop control characters from a typed field."""
     return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", value or "")).strip()[:limit]
-
-
-@router.get("/contribute")
-def page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "contribute.html")
 
 
 @router.get("/contribute/config")

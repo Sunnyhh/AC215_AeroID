@@ -1,4 +1,4 @@
-data/
+/data/
 .venv/
 __pycache__/
 *.pyc
@@ -12,3 +12,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 vertex/pipeline.yaml
+node_modules/
+src/frontend/dist/
+coverage/
