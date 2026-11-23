@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, predictAircraft } from '../../api/client';
+import { ApiError, predictAircraftStream } from '../../api/client';
 import type {
   ContributeClass,
   HealthResponse,
   HistoryItem,
   PredictResponse,
 } from '../../api/types';
+import type { AircraftCard } from '../../data/cards';
 import { createThumbnailDataUrl, formatBytes } from '../../lib/imageTools';
 import type { AircraftTypeTarget } from '../drawers/AircraftTypeDrawer';
 import type { AppRoute } from '../layout/TopBar';
 import { AnswerPanel } from './AnswerPanel';
+import { EvidenceCards, type StageProgress } from './EvidenceCards';
 import { FamilyScaleGuide } from './FamilyScaleGuide';
 import { IdentifyLanding } from './IdentifyLanding';
 
@@ -27,6 +29,8 @@ interface IdentifyPageProps {
   onOpenCatalog: () => void;
   onOpenDetails: () => void;
   onNavigate: (route: AppRoute) => void;
+  /** The trading card the latest identification earned, if any. */
+  earnedCard?: { requestId: string; card: AircraftCard; isNew: boolean } | null;
 }
 
 export function IdentifyPage({
@@ -40,6 +44,7 @@ export function IdentifyPage({
   onOpenCatalog,
   onOpenDetails,
   onNavigate,
+  earnedCard = null,
 }: IdentifyPageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -50,6 +55,8 @@ export function IdentifyPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictResponse | null>(null);
+  // The stages that have reported so far while a request is running.
+  const [progress, setProgress] = useState<StageProgress>({});
 
   useEffect(() => {
     return () => {
@@ -66,12 +73,11 @@ export function IdentifyPage({
     async (file: File, previewUrl: string) => {
       setLoading(true);
       setError(null);
+      setProgress({});
       try {
-        const prediction = await predictAircraft(file, file.name, {
-          topK: 5,
-          cropBox: null,
-          registration: null,
-        });
+        const prediction = await predictAircraftStream(file, file.name, (stage, data) =>
+          setProgress((seen) => ({ ...seen, [stage]: data })),
+        );
         setResult(prediction);
 
         const thumbUrl = await createThumbnailDataUrl(previewUrl);
@@ -155,16 +161,22 @@ export function IdentifyPage({
   };
 
   const activePhotoUrl = restoredEntry ? restoredEntry.thumbnailDataUrl || null : sourceUrl;
-  // Show to-scale fuselage comparison under the photo on multi-variant family answers (balances columns).
-  const guideFamily =
-    activeResult && activeResult.final.answer_kind === 'family'
-      ? activeResult.final.family
-      : null;
-  const guideCandidates = activeResult
-    ? activeResult.vit.top_k
-        .filter((c) => c.family === guideFamily)
-        .map((c) => c.variant)
-    : [];
+  // The to-scale family comparison is shown whenever the answer belongs to a family that
+  // has one. The contenders are highlighted: the identified variant, or on a family-only
+  // answer the classifier's guesses within that family.
+  const guideFamily = activeResult?.final.family ?? null;
+  const identifiedVariant =
+    activeResult && activeResult.final.answer_kind === 'variant' ? activeResult.final.variant : null;
+  const guideCandidates = !activeResult
+    ? []
+    : identifiedVariant
+      ? [identifiedVariant]
+      : activeResult.vit.top_k.filter((c) => c.family === guideFamily).map((c) => c.variant);
+
+  // The cards show the finished result when there is one, else whatever has arrived so far.
+  const shownProgress: StageProgress = activeResult
+    ? { vit: activeResult.vit, ocr: activeResult.ocr, registry: activeResult.registry }
+    : progress;
 
   const loadingText =
     health?.stages.ocr === 'ok'
@@ -269,11 +281,12 @@ export function IdentifyPage({
                 </p>
               )}
 
-              {/* To-scale family comparison under the photo balances the two-column layout */}
+              {/* To-scale family comparison, whenever the answer's family has one */}
               {guideFamily && (
                 <FamilyScaleGuide
                   family={guideFamily}
                   candidateVariants={guideCandidates}
+                  identifiedVariant={identifiedVariant}
                   onOpenAircraftType={onOpenAircraftType}
                 />
               )}
@@ -303,6 +316,52 @@ export function IdentifyPage({
               ) : null}
             </div>
           </div>
+
+          {/* The card this identification earned (only for the result on screen, not a saved one) */}
+          {earnedCard && !restoredEntry && result && earnedCard.requestId === result.request_id && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-x-7 gap-y-4 rounded-2xl bg-signal px-6 py-5 text-navy"
+            >
+              <img
+                src={earnedCard.card.art}
+                alt=""
+                className="h-[72px] w-[128px] flex-none rounded-lg border-2 border-white bg-navy object-contain"
+              />
+              <div className="min-w-0 flex-[1_1_280px]">
+                <p className="font-mono text-[13px] tracking-widest">
+                  {earnedCard.isNew ? 'NEW CARD UNLOCKED' : 'ALREADY IN YOUR HANGAR'}
+                </p>
+                <p className="font-display text-[32px] font-bold uppercase leading-none">
+                  {earnedCard.card.maker} {earnedCard.card.model}
+                </p>
+                <p className="mt-1">
+                  {earnedCard.isNew
+                    ? 'Flip the card for its history, specs and how to spot one.'
+                    : 'You have collected this card before.'}
+                </p>
+              </div>
+              <a
+                href="/hangar"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onNavigate('hangar');
+                }}
+                className="inline-flex min-h-12 items-center rounded-[10px] bg-navy px-6 text-[17px] font-semibold text-white hover:bg-navy-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                View card
+              </a>
+            </div>
+          )}
+
+          {(loading || activeResult) && (
+            <EvidenceCards
+              health={health}
+              progress={shownProgress}
+              final={activeResult?.final ?? null}
+              loading={loading}
+            />
+          )}
         </div>
       }
     </div>

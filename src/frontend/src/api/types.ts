@@ -173,6 +173,8 @@ export interface HealthResponse {
   family_confidence_threshold: number;
   high_confidence_threshold: number;
   stages: HealthStages;
+  /** The LLM that gives the final answer, when one is switched on. */
+  llm_model?: string | null;
 }
 
 export interface CatalogEntry {

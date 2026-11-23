@@ -23,7 +23,6 @@ services:
       AEROID_OCR_PROVIDER: ${AEROID_OCR_PROVIDER:-rapidocr}
       AEROID_REGISTRY_PROVIDER: ${AEROID_REGISTRY_PROVIDER:-opensky}
       AEROID_LLM_PROVIDER: ${AEROID_LLM_PROVIDER:-}
-      AEROID_LLM_API_KEY: ${AEROID_LLM_API_KEY:-}
     ports:
       - "8000:8000"
     healthcheck:

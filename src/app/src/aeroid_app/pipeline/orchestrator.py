@@ -4,7 +4,8 @@ import io
 import os
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import lru_cache
 
 from aeroid_app import registration as reg_module
@@ -192,6 +193,11 @@ class AeroIdPipeline:
         self.num_classes = num_classes
         self.is_stub = vision is None
 
+    @property
+    def llm_model(self) -> str | None:
+        """The LLM that gives the final answer, or None when the rules decide alone."""
+        return None if self.is_stub else getattr(self.synthesis, "model_name", None)
+
     def stage_statuses(self) -> HealthStages:
         if self.is_stub:
             return HealthStages(
@@ -219,8 +225,19 @@ class AeroIdPipeline:
         crop_box: CropBox | None = None,
         registration: str | None = None,
         request_id: str | None = None,
+        on_stage: Callable[[str, object], None] | None = None,
     ) -> PredictResponse:
+        """Run every stage and return the full response.
+
+        `on_stage(name, result)` is called as soon as each of "vit", "ocr" and "registry"
+        finishes, so a caller can show progress while the later stages are still running.
+        """
         req_id = request_id or uuid.uuid4().hex[:12]
+
+        def announce(name: str, result: object) -> None:
+            if on_stage is not None:
+                on_stage(name, result)
+
         if self.is_stub or self.vision is None:
             view_box: CropBox | None = None
             try:
@@ -265,15 +282,19 @@ class AeroIdPipeline:
         # User-entered registrations stay in `ctx.user_registration` so OCR is never faked.
         if self.ocr.stage_status != "not_configured":
             with ThreadPoolExecutor(max_workers=2) as pool:
-                vit_future = pool.submit(self.vision.run, ctx)
-                ocr_future = pool.submit(self._run_ocr, ctx)
-                ctx.vit = vit_future.result()
-                ctx.ocr = ocr_future.result()
+                running = {pool.submit(self.vision.run, ctx): "vit", pool.submit(self._run_ocr, ctx): "ocr"}
+                for future in as_completed(running):   # whichever finishes first is announced first
+                    name = running[future]
+                    setattr(ctx, name, future.result())
+                    announce(name, getattr(ctx, name))
         else:
             ctx.vit = self.vision.run(ctx)
+            announce("vit", ctx.vit)
             ctx.ocr = self._run_ocr(ctx)
+            announce("ocr", ctx.ocr)
 
         ctx.registry = self._run_registry(ctx)
+        announce("registry", ctx.registry)
         ctx.router = self._run_router(ctx)
         final = self._run_synthesis(ctx)
         total_ms = round((time.perf_counter() - total_start) * 1000)
@@ -433,11 +454,30 @@ def get_pipeline() -> AeroIdPipeline:
             value=ocr_provider,
         )
 
-    if os.environ.get("AEROID_LLM_PROVIDER", "").strip():
+    # LLM: "gemini" lets a cheap Gemini model on Vertex AI give the final answer from the
+    # photo and the tools' evidence. Without credentials (a laptop, a grader's machine) it
+    # cannot be created; the rule-based answer is then used, exactly as with no LLM set.
+    synthesis_stage: SynthesisStage | None = None
+    llm_provider = os.environ.get("AEROID_LLM_PROVIDER", "").strip().lower()
+    if llm_provider == "gemini" and predictor is not None:
+        try:
+            from aeroid_app import llm
+            from aeroid_app.pipeline.llm_synthesis import LlmSynthesisStage
+
+            synthesis_stage = LlmSynthesisStage(
+                llm.GeminiJudge(
+                    model=os.environ.get("AEROID_LLM_MODEL", "").strip() or llm.DEFAULT_MODEL,
+                    location=os.environ.get("AEROID_LLM_LOCATION", "").strip() or llm.DEFAULT_LOCATION,
+                ),
+                daily_limit=int(os.environ.get("AEROID_LLM_DAILY_LIMIT", "500")),
+            )
+        except Exception as error:  # noqa: BLE001 — a missing LLM must not stop the app
+            log_event("stage_load_failed", severity="ERROR", stage="llm", error=repr(error))
+    elif llm_provider and llm_provider != "gemini":
         log_event(
             "stage_provider_unimplemented",
             severity="WARNING",
             env="AEROID_LLM_PROVIDER",
-            value=os.environ.get("AEROID_LLM_PROVIDER"),
+            value=llm_provider,
         )
-    return build_pipeline(predictor, ocr=ocr_stage, registry=registry_stage)
+    return build_pipeline(predictor, ocr=ocr_stage, registry=registry_stage, synthesis=synthesis_stage)

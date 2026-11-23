@@ -68,6 +68,62 @@ export async function predictAircraft(
   return parseJson<PredictResponse>(response);
 }
 
+/** The stages the backend reports one by one before the final answer. */
+export type StageName = 'vit' | 'ocr' | 'registry';
+
+/**
+ * Identify a photo and hear about each stage as it finishes.
+ *
+ * The backend answers with one JSON object per line: first the stages ("vit", "ocr",
+ * "registry") as each completes, then "final" with the complete response. `onStage` is
+ * called for every stage line; the promise resolves with the final response.
+ */
+export async function predictAircraftStream(
+  file: Blob,
+  filename: string,
+  onStage: (stage: StageName, data: unknown) => void,
+  topK = 5,
+): Promise<PredictResponse> {
+  const body = new FormData();
+  body.append('file', file, filename);
+  const response = await fetch(`${API_BASE}/predict/stream?top_k=${topK}`, { method: 'POST', body });
+  if (!response.ok || !response.body) {
+    return parseJson<PredictResponse>(response); // a rejected upload: throws ApiError with the reason
+  }
+
+  let final: PredictResponse | null = null;
+  const handleLine = (line: string) => {
+    if (!line.trim()) return;
+    const event = JSON.parse(line) as { stage: string; data?: unknown; status?: number; detail?: string };
+    if (event.stage === 'final') {
+      final = event.data as PredictResponse;
+    } else if (event.stage === 'error') {
+      throw new ApiError(event.status ?? 500, event.detail ?? 'Something went wrong. Please try again.');
+    } else if (event.stage === 'vit' || event.stage === 'ocr' || event.stage === 'registry') {
+      onStage(event.stage, event.data);
+    }
+  };
+
+  // Lines can arrive split across network chunks, so text is buffered up to each newline.
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      handleLine(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+    if (done) break;
+  }
+  handleLine(buffer);
+  if (!final) throw new ApiError(502, 'The answer was cut off. Please try again.');
+  return final;
+}
+
 export async function submitFeedback(params: {
   requestId: string;
   verdict: 'correct' | 'wrong';

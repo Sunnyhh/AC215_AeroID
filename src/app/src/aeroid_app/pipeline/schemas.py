@@ -188,6 +188,7 @@ class HealthResponse(BaseModel):
     family_confidence_threshold: float
     high_confidence_threshold: float
     stages: HealthStages
+    llm_model: str | None = None  # set when an LLM gives the final answer
 
 
 class CatalogEntry(BaseModel):

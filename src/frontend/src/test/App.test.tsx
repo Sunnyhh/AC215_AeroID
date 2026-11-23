@@ -3,9 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PredictResponse } from '../api/types';
 import { CatalogDrawer } from '../components/drawers/CatalogDrawer';
 import { AnswerPanel } from '../components/identify/AnswerPanel';
+import { EvidenceCards } from '../components/identify/EvidenceCards';
 import { FamilyScaleGuide } from '../components/identify/FamilyScaleGuide';
 import { TopBar } from '../components/layout/TopBar';
 import { ComingSoonPage } from '../components/soon/ComingSoonPage';
+import { HangarPage } from '../components/hangar/HangarPage';
+import { CARDS, cardForVariant } from '../data/cards';
+import { cardEarnedBy } from '../hooks/useHangar';
 import { expandAircraftQuery, indexClasses, searchClasses } from '../lib/taxonomySearch';
 
 function makeResponse(overrides: Partial<PredictResponse> = {}): PredictResponse {
@@ -253,10 +257,10 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
       />,
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Boeing 787-8');
-    expect(screen.getByText('PH-TFK')).toBeInTheDocument();
+    // The registration is named in the short evidence line; its card is tested with EvidenceCards.
+    expect(screen.getByText(/PH-TFK read from the photo/)).toBeInTheDocument();
     expect(screen.getByText('Demo data')).toBeInTheDocument();
     expect(screen.getByText(/Matched from demo data/i)).toBeInTheDocument();
-    expect(screen.getByText(/Not in the 100-class model/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm Boeing 787-8' })).toBeInTheDocument();
   });
 
@@ -377,5 +381,139 @@ describe('TopBar & ComingSoonPage', () => {
     expect(screen.getByText('COMING SOON')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Identify an aircraft' }));
     expect(onGoIdentify).toHaveBeenCalled();
+  });
+});
+
+describe('EvidenceCards', () => {
+  it('shows each step as working until its result arrives', () => {
+    const response = makeResponse();
+    const { rerender } = render(<EvidenceCards health={null} progress={{}} final={null} loading />);
+    expect(screen.getByText('Looking at the airframe…')).toBeInTheDocument();
+    expect(screen.getByText('Reading the registration…')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for a registration…')).toBeInTheDocument();
+    expect(screen.getByText('Deciding…')).toBeInTheDocument();
+
+    // The classifier reports first: its card fills in while the others keep working.
+    rerender(<EvidenceCards health={null} progress={{ vit: response.vit }} final={null} loading />);
+    expect(screen.getByText(response.vit.label)).toBeInTheDocument();
+    expect(screen.queryByText('Looking at the airframe…')).not.toBeInTheDocument();
+    expect(screen.getByText('Reading the registration…')).toBeInTheDocument();
+  });
+
+  it('shows the registration, the registry record and who gave the verdict', () => {
+    const response = makeResponse();
+    render(
+      <EvidenceCards
+        health={null}
+        loading={false}
+        progress={{
+          vit: response.vit,
+          ocr: { ...response.ocr, status: 'ok', registration: 'B-1737', detail: 'Read from the photo and found in the registry.' },
+          registry: { ...response.registry, status: 'ok', registration: 'B-1737', aircraft_type: '737-800', agreement: 'variant' },
+        }}
+        final={{ ...response.final, aircraft_type: 'Boeing 737-800', decided_by: 'registry', model_name: 'gemini-3.5-flash-lite' }}
+      />,
+    );
+    expect(screen.getByText('B-1737')).toBeInTheDocument();
+    expect(screen.getByText('737-800')).toBeInTheDocument();
+    expect(screen.getByText('Matches the photo')).toBeInTheDocument();
+    expect(screen.getByText(/the LLM checked it against the photo/)).toBeInTheDocument();
+    expect(screen.getByText('gemini-3.5-flash-lite')).toBeInTheDocument();
+  });
+
+  it('says so when no registration could be read', () => {
+    const response = makeResponse();
+    render(
+      <EvidenceCards
+        health={null}
+        loading={false}
+        progress={{
+          vit: response.vit,
+          ocr: { ...response.ocr, status: 'no_match', registration: null },
+          registry: { ...response.registry, status: 'skipped', aircraft_type: null },
+        }}
+        final={response.final}
+      />,
+    );
+    expect(screen.getByText('None readable')).toBeInTheDocument();
+    expect(screen.getByText('Not looked up')).toBeInTheDocument();
+  });
+});
+
+describe('Hangar', () => {
+  const confident = (variant: string, overrides: Partial<PredictResponse['final']> = {}) => {
+    const response = makeResponse();
+    return {
+      ...response,
+      is_stub: false,
+      final: {
+        ...response.final,
+        answer_kind: 'variant' as const,
+        variant,
+        is_uncertain: false,
+        has_conflict: false,
+        decided_by: 'registry' as const,
+        confidence_label: 'high' as const,
+        ...overrides,
+      },
+    };
+  };
+
+  it('every card has artwork, facts and at least one variant that unlocks it', () => {
+    expect(new Set(CARDS.map((card) => card.id)).size).toBe(CARDS.length);
+    for (const card of CARDS) {
+      expect(card.art).toBeTruthy();
+      expect(card.unlockedBy.length).toBeGreaterThan(0);
+      expect(card.intro.length).toBeGreaterThan(20);
+      expect(card.spot.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('close relatives earn the card that shares their look', () => {
+    expect(cardForVariant('767-300ER')?.id).toBe('767-300');
+    expect(cardForVariant('747-8F')?.id).toBe('747-8');
+    expect(cardForVariant('737 MAX 8')?.id).toBe('737-MAX-8');
+    expect(cardForVariant('Fokker 70')).toBeNull();
+  });
+
+  it('only an answer the app stands behind earns a card', () => {
+    expect(cardEarnedBy(confident('737-800'))?.id).toBe('737-800');
+    expect(cardEarnedBy(confident('737-800', { decided_by: 'llm', confidence_label: 'medium' }))?.id).toBe('737-800');
+    expect(cardEarnedBy(confident('737-800', { decided_by: 'llm', confidence_label: 'low' }))).toBeNull();
+    expect(cardEarnedBy(confident('737-800', { answer_kind: 'family' }))).toBeNull();
+    expect(cardEarnedBy(confident('737-800', { has_conflict: true }))).toBeNull();
+    expect(cardEarnedBy({ ...confident('737-800'), is_stub: true })).toBeNull();
+  });
+
+  it('starts empty, with every card still to find', () => {
+    const onGoIdentify = vi.fn();
+    render(<HangarPage collection={{}} onGoIdentify={onGoIdentify} onClear={() => {}} />);
+    expect(screen.getByText(`0 of ${CARDS.length} collected`)).toBeInTheDocument();
+    expect(screen.getByText('No cards yet')).toBeInTheDocument();
+    expect(screen.getByText('Airbus A380')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /unlock your first card/ }));
+    expect(onGoIdentify).toHaveBeenCalled();
+  });
+
+  it('shows a collected card, flips it to the facts, and switches between cards', () => {
+    render(
+      <HangarPage
+        collection={{
+          A380: { unlockedAt: '2026-11-20T10:00:00.000Z', variant: 'A380', registration: 'A6-EOK' },
+          '737-800': { unlockedAt: '2026-11-22T10:00:00.000Z', variant: '737-800', registration: 'B-1737' },
+        }}
+        onGoIdentify={() => {}}
+        onClear={() => {}}
+      />,
+    );
+    expect(screen.getByText(`2 of ${CARDS.length} collected`)).toBeInTheDocument();
+    // The newest card is featured first: its registration is on the front.
+    expect(screen.getByText('B-1737')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
+    expect(screen.getByRole('button', { name: 'Show the front' })).toBeInTheDocument();
+    expect(screen.getByText(/flattened undersides/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the Airbus A380 card' }));
+    expect(screen.getByText('A6-EOK')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Flip card' })).toBeInTheDocument();
   });
 });

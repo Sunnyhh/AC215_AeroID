@@ -10,17 +10,19 @@ import { FuselageScaleBar } from './FuselageScaleBar';
 interface FamilyScaleGuideProps {
   family: string | null | undefined;
   candidateVariants: string[];
+  /** The variant the app settled on, if it named one; it gets a 'this aircraft' tag. */
+  identifiedVariant?: string | null;
   onOpenAircraftType: (target: AircraftTypeTarget) => void;
 }
 
 /**
  * To-scale fuselage length and exit comparison placed beneath the hero photograph
- * in the left column on multi-variant family answers, balancing the two-column
- * layout and avoiding duplicate confirmation lists in the right column.
+ * in the left column whenever the answer belongs to a family that has a guide.
  */
 export function FamilyScaleGuide({
   family,
   candidateVariants,
+  identifiedVariant = null,
   onOpenAircraftType,
 }: FamilyScaleGuideProps) {
   const [showAll, setShowAll] = useState(false);
@@ -83,6 +85,11 @@ export function FamilyScaleGuide({
                 >
                   {row.variant}
                 </button>
+                {identifiedVariant === row.variant && (
+                  <span className="mr-auto rounded-full bg-signal px-2 py-px text-[11px] font-semibold text-navy">
+                    this aircraft
+                  </span>
+                )}
                 <span className="tabular-nums text-xs text-ink-muted">{row.lengthLabel}</span>
               </div>
               <FuselageScaleBar

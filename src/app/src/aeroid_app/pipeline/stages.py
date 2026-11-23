@@ -336,14 +336,22 @@ class OpenSkyRegistryStage:
                 source_url=self.SOURCE_URL,
                 detail=f"{reg} is not in the registry snapshot.",
             )
-        # The table sometimes cannot tell close variants apart (777-200 or 777-200ER).
-        # Then the one the photo ranks highest is used, and the others are named in `detail`.
+        # The table sometimes lists several types for one registration: close variants it
+        # cannot tell apart (777-200 or 777-200ER), or conflicting records (B-30E3 appears as
+        # both a 737 MAX 8 and an A321neo). The photo then chooses between them: first by
+        # variant, then by family. All of them are named in `detail`, which the LLM also sees.
         chosen = types[0]
         if len(types) > 1 and ctx.vit is not None:
-            ranked = [c.variant for c in ctx.vit.top_k]
-            in_photo = [t for t in types if t in ranked]
+            variants = [c.variant for c in ctx.vit.top_k]
+            families = [c.family for c in ctx.vit.top_k]
+            in_photo = [t for t in types if t in variants]
             if in_photo:
-                chosen = min(in_photo, key=ranked.index)
+                chosen = min(in_photo, key=variants.index)
+            else:
+                family_of = {t: (taxonomy.resolve_aircraft_type(t) or {}).get("family") for t in types}
+                same_family = [t for t in types if family_of[t] in families]
+                if same_family:
+                    chosen = min(same_family, key=lambda t: families.index(family_of[t]))
         mapped, agreement, vit_rank = (
             compute_registry_agreement(chosen, ctx.vit, self.model_classes)
             if ctx.vit is not None

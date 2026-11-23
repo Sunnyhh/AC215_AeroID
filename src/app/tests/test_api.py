@@ -338,3 +338,16 @@ def test_rejection_is_logged_as_warning(capsys):
 def test_startup_loads_model(fake_run):
     with TestClient(app) as started:  # runs the startup (lifespan) step
         assert started.get("/health").json()["model"] == "test_run"
+
+
+def test_predict_stream_sends_one_json_line_per_stage_then_the_full_answer():
+    r = client.post("/predict/stream", files={"file": ("plane.png", PNG, "image/png")})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    events = [json.loads(line) for line in r.text.splitlines() if line]
+    assert events[-1]["stage"] == "final" and set(events[-1]["data"]) == CONTRACT
+    assert all(event["stage"] in {"vit", "ocr", "registry", "final"} for event in events)
+
+
+def test_predict_stream_rejects_a_bad_upload_before_streaming():
+    r = client.post("/predict/stream", files={"file": ("notes.txt", b"hello", "text/plain")})
+    assert r.status_code == 415

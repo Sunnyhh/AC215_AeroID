@@ -23,6 +23,11 @@ MINIMUM_SCORE = 0.80   # below this, a read that the registry cannot confirm is 
 MINIMUM_LENGTH = 5     # characters, hyphen not counted: shorter reads are too easy to get by chance
 ALPHABET = string.ascii_uppercase + string.digits
 
+# RapidOCR shrinks a photo to this many pixels on its longer side before looking for text.
+# Lower values are faster but lose registrations: on 40 of our photos, detecting at 1280 px
+# read 22 where 2000 px read 31 (see experiments/ocr_read_rate/README.md). So it stays.
+ENGINE_MAX_SIDE = 2000
+
 # Characters that OCR confuses because they look alike. Used to choose between several
 # known aircraft that are each one character away from what was read.
 LOOKALIKES = {frozenset(pair) for pair in (
@@ -165,6 +170,9 @@ class RapidOcrReader:
         from PIL import Image, ImageOps
 
         with Image.open(io.BytesIO(image_bytes)) as photo:
+            # The engine works on at most ENGINE_MAX_SIDE pixels, so a larger JPEG is decoded
+            # at a reduced size (never below that), which is much faster than a full decode.
+            photo.draft("RGB", (ENGINE_MAX_SIDE, ENGINE_MAX_SIDE))
             rgb = np.asarray(ImageOps.exif_transpose(photo).convert("RGB"))
         return self.read_array(rgb)
 

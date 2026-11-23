@@ -157,6 +157,16 @@ def test_registry_names_every_type_when_the_table_cannot_tell_them_apart():
     assert "777-200ER" in result.detail
 
 
+def test_conflicting_registry_records_are_settled_by_the_family_the_photo_shows():
+    # B-30E3 is in the table as both a 737 MAX 8 and an A321neo. Neither is a type the
+    # classifier knows, but its family guess (A320 family) points to the A321neo.
+    airbus = FakeVisionStage(variant="A321", family="A320", manufacturer="Airbus", confidence=0.4, family_confidence=0.8)
+    result = run_registry("B-30E3", vision=airbus)
+    assert result.aircraft_type == "A321neo" and "737 MAX 8" in result.detail
+    boeing = FakeVisionStage(variant="737-800", family="Boeing 737", manufacturer="Boeing", confidence=0.4, family_confidence=0.8)
+    assert run_registry("B-30E3", vision=boeing).aircraft_type == "737 MAX 8"
+
+
 # ---------- The whole pipeline ----------
 def test_registration_settles_the_variant_the_photo_could_not():
     """The China Southern 737 from the showcase: the photo alone gives "737 family"."""
