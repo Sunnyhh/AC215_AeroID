@@ -6,6 +6,7 @@ import type {
   HistoryItem,
   PredictResponse,
 } from '../../api/types';
+import type { AircraftCard } from '../../data/cards';
 import { createThumbnailDataUrl, formatBytes } from '../../lib/imageTools';
 import type { AircraftTypeTarget } from '../drawers/AircraftTypeDrawer';
 import type { AppRoute } from '../layout/TopBar';
@@ -28,6 +29,8 @@ interface IdentifyPageProps {
   onOpenCatalog: () => void;
   onOpenDetails: () => void;
   onNavigate: (route: AppRoute) => void;
+  /** The trading card the latest identification earned, if any. */
+  earnedCard?: { requestId: string; card: AircraftCard; isNew: boolean } | null;
 }
 
 export function IdentifyPage({
@@ -41,6 +44,7 @@ export function IdentifyPage({
   onOpenCatalog,
   onOpenDetails,
   onNavigate,
+  earnedCard = null,
 }: IdentifyPageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -312,6 +316,43 @@ export function IdentifyPage({
               ) : null}
             </div>
           </div>
+
+          {/* The card this identification earned (only for the result on screen, not a saved one) */}
+          {earnedCard && !restoredEntry && result && earnedCard.requestId === result.request_id && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-x-7 gap-y-4 rounded-2xl bg-signal px-6 py-5 text-navy"
+            >
+              <img
+                src={earnedCard.card.art}
+                alt=""
+                className="h-[72px] w-[128px] flex-none rounded-lg border-2 border-white bg-navy object-contain"
+              />
+              <div className="min-w-0 flex-[1_1_280px]">
+                <p className="font-mono text-[13px] tracking-widest">
+                  {earnedCard.isNew ? 'NEW CARD UNLOCKED' : 'ALREADY IN YOUR HANGAR'}
+                </p>
+                <p className="font-display text-[32px] font-bold uppercase leading-none">
+                  {earnedCard.card.maker} {earnedCard.card.model}
+                </p>
+                <p className="mt-1">
+                  {earnedCard.isNew
+                    ? 'Flip the card for its history, specs and how to spot one.'
+                    : 'You have collected this card before.'}
+                </p>
+              </div>
+              <a
+                href="/hangar"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onNavigate('hangar');
+                }}
+                className="inline-flex min-h-12 items-center rounded-[10px] bg-navy px-6 text-[17px] font-semibold text-white hover:bg-navy-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                View card
+              </a>
+            </div>
+          )}
 
           {(loading || activeResult) && (
             <EvidenceCards

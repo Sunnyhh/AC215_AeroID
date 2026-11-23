@@ -4,8 +4,9 @@ The sketches in raw/ were drawn by Gemini (white lines on black, left-side profi
 saved under airline type codes (359 = A350-900). For each one this script:
 
   1. makes the background pure black and the lines pure white (removes JPEG haze);
-  2. crops to the drawing and places it in a 1280 x 720 frame with the same margins,
-     so every aircraft sits the same way on its card;
+  2. crops to the drawing, thickens the lines a little (cards show the sketch small),
+     and places it in a 1280 x 560 frame with the same margins, so every aircraft sits
+     the same way on its card;
   3. saves it as src/assets/cards/<card id>.webp.
 
 Run from src/frontend:   uv run --no-project --with pillow --with numpy python card-art/prepare.py
@@ -16,12 +17,13 @@ card to src/data/cards.ts.
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = Path(__file__).parent
 OUT = HERE.parent / "src" / "assets" / "cards"
-FRAME = (1280, 720)
-FILL = 0.90          # the drawing's width as a share of the frame
+FRAME = (1280, 560)  # wide and low, like the aircraft: less empty space above and below
+FILL = 0.94          # the drawing's width as a share of the frame
+THICKEN = 3          # the lines are widened by this many pixels, so they survive being shown small
 BLACK, WHITE = 45, 190   # grey levels mapped to pure black and pure white
 
 # raw file (without extension) -> card id (the id used in src/data/cards.ts)
@@ -42,6 +44,7 @@ def prepare(source: Path) -> Image.Image:
     drawing = Image.fromarray((clean * 255).astype(np.uint8)).crop(box)
     scale = min(FRAME[0] * FILL / drawing.width, FRAME[1] * FILL / drawing.height)
     drawing = drawing.resize((round(drawing.width * scale), round(drawing.height * scale)), Image.LANCZOS)
+    drawing = drawing.filter(ImageFilter.MaxFilter(THICKEN))
     frame = Image.new("L", FRAME, 0)
     frame.paste(drawing, ((FRAME[0] - drawing.width) // 2, (FRAME[1] - drawing.height) // 2))
     return frame

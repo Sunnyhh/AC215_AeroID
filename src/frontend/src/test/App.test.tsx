@@ -7,6 +7,9 @@ import { EvidenceCards } from '../components/identify/EvidenceCards';
 import { FamilyScaleGuide } from '../components/identify/FamilyScaleGuide';
 import { TopBar } from '../components/layout/TopBar';
 import { ComingSoonPage } from '../components/soon/ComingSoonPage';
+import { HangarPage } from '../components/hangar/HangarPage';
+import { CARDS, cardForVariant } from '../data/cards';
+import { cardEarnedBy } from '../hooks/useHangar';
 import { expandAircraftQuery, indexClasses, searchClasses } from '../lib/taxonomySearch';
 
 function makeResponse(overrides: Partial<PredictResponse> = {}): PredictResponse {
@@ -434,5 +437,83 @@ describe('EvidenceCards', () => {
     );
     expect(screen.getByText('None readable')).toBeInTheDocument();
     expect(screen.getByText('Not looked up')).toBeInTheDocument();
+  });
+});
+
+describe('Hangar', () => {
+  const confident = (variant: string, overrides: Partial<PredictResponse['final']> = {}) => {
+    const response = makeResponse();
+    return {
+      ...response,
+      is_stub: false,
+      final: {
+        ...response.final,
+        answer_kind: 'variant' as const,
+        variant,
+        is_uncertain: false,
+        has_conflict: false,
+        decided_by: 'registry' as const,
+        confidence_label: 'high' as const,
+        ...overrides,
+      },
+    };
+  };
+
+  it('every card has artwork, facts and at least one variant that unlocks it', () => {
+    expect(new Set(CARDS.map((card) => card.id)).size).toBe(CARDS.length);
+    for (const card of CARDS) {
+      expect(card.art).toBeTruthy();
+      expect(card.unlockedBy.length).toBeGreaterThan(0);
+      expect(card.intro.length).toBeGreaterThan(20);
+      expect(card.spot.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('close relatives earn the card that shares their look', () => {
+    expect(cardForVariant('767-300ER')?.id).toBe('767-300');
+    expect(cardForVariant('747-8F')?.id).toBe('747-8');
+    expect(cardForVariant('737 MAX 8')?.id).toBe('737-MAX-8');
+    expect(cardForVariant('Fokker 70')).toBeNull();
+  });
+
+  it('only an answer the app stands behind earns a card', () => {
+    expect(cardEarnedBy(confident('737-800'))?.id).toBe('737-800');
+    expect(cardEarnedBy(confident('737-800', { decided_by: 'llm', confidence_label: 'medium' }))?.id).toBe('737-800');
+    expect(cardEarnedBy(confident('737-800', { decided_by: 'llm', confidence_label: 'low' }))).toBeNull();
+    expect(cardEarnedBy(confident('737-800', { answer_kind: 'family' }))).toBeNull();
+    expect(cardEarnedBy(confident('737-800', { has_conflict: true }))).toBeNull();
+    expect(cardEarnedBy({ ...confident('737-800'), is_stub: true })).toBeNull();
+  });
+
+  it('starts empty, with every card still to find', () => {
+    const onGoIdentify = vi.fn();
+    render(<HangarPage collection={{}} onGoIdentify={onGoIdentify} onClear={() => {}} />);
+    expect(screen.getByText(`0 of ${CARDS.length} collected`)).toBeInTheDocument();
+    expect(screen.getByText('No cards yet')).toBeInTheDocument();
+    expect(screen.getByText('Airbus A380')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /unlock your first card/ }));
+    expect(onGoIdentify).toHaveBeenCalled();
+  });
+
+  it('shows a collected card, flips it to the facts, and switches between cards', () => {
+    render(
+      <HangarPage
+        collection={{
+          A380: { unlockedAt: '2026-11-20T10:00:00.000Z', variant: 'A380', registration: 'A6-EOK' },
+          '737-800': { unlockedAt: '2026-11-22T10:00:00.000Z', variant: '737-800', registration: 'B-1737' },
+        }}
+        onGoIdentify={() => {}}
+        onClear={() => {}}
+      />,
+    );
+    expect(screen.getByText(`2 of ${CARDS.length} collected`)).toBeInTheDocument();
+    // The newest card is featured first: its registration is on the front.
+    expect(screen.getByText('B-1737')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
+    expect(screen.getByRole('button', { name: 'Show the front' })).toBeInTheDocument();
+    expect(screen.getByText(/flattened undersides/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the Airbus A380 card' }));
+    expect(screen.getByText('A6-EOK')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Flip card' })).toBeInTheDocument();
   });
 });

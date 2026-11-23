@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchCatalog, fetchHealth } from './api/client';
 import type { CatalogResponse, HealthResponse, HistoryItem, PredictResponse } from './api/types';
 import { ContributePage } from './components/contribute/ContributePage';
+import { HangarPage } from './components/hangar/HangarPage';
 import {
   AircraftTypeDrawer,
   type AircraftTypeTarget,
@@ -12,6 +13,8 @@ import { HistoryDrawer } from './components/drawers/HistoryDrawer';
 import { IdentifyPage } from './components/identify/IdentifyPage';
 import { TopBar, type AppRoute } from './components/layout/TopBar';
 import { ComingSoonPage } from './components/soon/ComingSoonPage';
+import type { AircraftCard } from './data/cards';
+import { useHangar } from './hooks/useHangar';
 import { useSessionHistory } from './hooks/useSessionHistory';
 
 /** The address of each page. Identify is the home page. */
@@ -46,6 +49,9 @@ export function App() {
   const [restoredEntry, setRestoredEntry] = useState<HistoryItem | null>(null);
   const [activeResult, setActiveResult] = useState<PredictResponse | null>(null);
   const { items: historyItems, addEntry, clearHistory } = useSessionHistory();
+  const hangar = useHangar();
+  // The card earned by the latest identification, so the result page can announce it.
+  const [earned, setEarned] = useState<{ requestId: string; card: AircraftCard; isNew: boolean } | null>(null);
 
   const navigate = useCallback((next: AppRoute) => {
     setRoute(next);
@@ -110,6 +116,16 @@ export function App() {
     }
   }, [catalog, catalogLoading]);
 
+  const { collect } = hangar;
+  const handlePredictionComplete = useCallback(
+    (entry: HistoryItem) => {
+      addEntry(entry);
+      const result = collect(entry.response);
+      setEarned(result ? { requestId: entry.response.request_id, ...result } : null);
+    },
+    [addEntry, collect],
+  );
+
   const handleSelectHistory = useCallback(
     (entry: HistoryItem) => {
       setRestoredEntry(entry);
@@ -134,6 +150,12 @@ export function App() {
       <main className="flex-1">
         {route === 'contribute' ? (
           <ContributePage onGoIdentify={() => navigate('identify')} />
+        ) : route === 'hangar' ? (
+          <HangarPage
+            collection={hangar.collection}
+            onGoIdentify={() => navigate('identify')}
+            onClear={hangar.clear}
+          />
         ) : route !== 'identify' ? (
           <ComingSoonPage route={route} onGoIdentify={() => navigate('identify')} />
         ) : (
@@ -143,7 +165,8 @@ export function App() {
             restoredEntry={restoredEntry}
             onClearRestored={() => setRestoredEntry(null)}
             onResultChange={setActiveResult}
-            onPredictionComplete={addEntry}
+            onPredictionComplete={handlePredictionComplete}
+            earnedCard={earned}
             onOpenAircraftType={setTypeTarget}
             onOpenCatalog={handleOpenCatalog}
             onOpenDetails={() => setDetailsOpen(true)}

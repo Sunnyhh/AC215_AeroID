@@ -17,11 +17,12 @@ interface IdentifyLandingProps {
 const PLANE_PATH =
   'M12 2c.8 0 1.4 1 1.4 2.4V9l7.6 4.6v1.8L13.4 13v5l2.2 1.6V21L12 20l-3.6 1v-1.4L10.6 18v-5L3 15.4v-1.8L10.6 9V4.4C10.6 3 11.2 2 12 2z';
 
-const TILES: { route: AppRoute; path: string; name: string; about: string }[] = [
+const TILES: { route: AppRoute; path: string; name: string; about: string; live?: boolean }[] = [
   {
     route: 'hangar',
     path: '/hangar',
     name: 'Hangar',
+    live: true,
     about: 'Every type you identify becomes a trading card. Flip it for the story and specs.',
   },
   {
@@ -230,7 +231,7 @@ export function IdentifyLanding({
               >
                 <h3 className="flex flex-wrap items-center font-display text-[28px] font-bold uppercase leading-none">
                   {tile.name}
-                  <Soon />
+                  {!tile.live && <Soon />}
                 </h3>
                 <p className="text-ink-muted">{tile.about}</p>
               </a>
