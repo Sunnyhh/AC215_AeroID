@@ -192,6 +192,11 @@ class AeroIdPipeline:
         self.num_classes = num_classes
         self.is_stub = vision is None
 
+    @property
+    def llm_model(self) -> str | None:
+        """The LLM that gives the final answer, or None when the rules decide alone."""
+        return None if self.is_stub else getattr(self.synthesis, "model_name", None)
+
     def stage_statuses(self) -> HealthStages:
         if self.is_stub:
             return HealthStages(
@@ -433,11 +438,30 @@ def get_pipeline() -> AeroIdPipeline:
             value=ocr_provider,
         )
 
-    if os.environ.get("AEROID_LLM_PROVIDER", "").strip():
+    # LLM: "gemini" lets a cheap Gemini model on Vertex AI give the final answer from the
+    # photo and the tools' evidence. Without credentials (a laptop, a grader's machine) it
+    # cannot be created; the rule-based answer is then used, exactly as with no LLM set.
+    synthesis_stage: SynthesisStage | None = None
+    llm_provider = os.environ.get("AEROID_LLM_PROVIDER", "").strip().lower()
+    if llm_provider == "gemini" and predictor is not None:
+        try:
+            from aeroid_app import llm
+            from aeroid_app.pipeline.llm_synthesis import LlmSynthesisStage
+
+            synthesis_stage = LlmSynthesisStage(
+                llm.GeminiJudge(
+                    model=os.environ.get("AEROID_LLM_MODEL", "").strip() or llm.DEFAULT_MODEL,
+                    location=os.environ.get("AEROID_LLM_LOCATION", "").strip() or llm.DEFAULT_LOCATION,
+                ),
+                daily_limit=int(os.environ.get("AEROID_LLM_DAILY_LIMIT", "500")),
+            )
+        except Exception as error:  # noqa: BLE001 — a missing LLM must not stop the app
+            log_event("stage_load_failed", severity="ERROR", stage="llm", error=repr(error))
+    elif llm_provider and llm_provider != "gemini":
         log_event(
             "stage_provider_unimplemented",
             severity="WARNING",
             env="AEROID_LLM_PROVIDER",
-            value=os.environ.get("AEROID_LLM_PROVIDER"),
+            value=llm_provider,
         )
-    return build_pipeline(predictor, ocr=ocr_stage, registry=registry_stage)
+    return build_pipeline(predictor, ocr=ocr_stage, registry=registry_stage, synthesis=synthesis_stage)

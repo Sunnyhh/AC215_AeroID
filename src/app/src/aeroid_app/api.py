@@ -148,6 +148,7 @@ def health() -> HealthResponse:
         family_confidence_threshold=family_confidence_threshold(),
         high_confidence_threshold=high_confidence_threshold(),
         stages=pipeline.stage_statuses(),
+        llm_model=pipeline.llm_model,
     )
 
 

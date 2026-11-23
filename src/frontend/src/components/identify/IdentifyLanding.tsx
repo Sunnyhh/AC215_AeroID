@@ -72,7 +72,7 @@ export function IdentifyLanding({
   // A pipeline stage shows "SOON" until the backend reports it as live.
   const ocrLive = health?.stages.ocr === 'ok';
   const registryLive = health?.stages.registry === 'ok';
-  const verdictLive = health?.stages.router === 'ok';
+  const verdictLive = Boolean(health?.llm_model);
 
   const go = (route: AppRoute) => (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();

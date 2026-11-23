@@ -47,6 +47,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PORT=8000 \
     AEROID_OCR_PROVIDER=rapidocr \
     AEROID_REGISTRY_PROVIDER=opensky \
+    AEROID_LLM_PROVIDER=gemini \
     AEROID_FRONTEND_DIR=/app/frontend
 EXPOSE 8000
 ENTRYPOINT ["aeroid-app"]
