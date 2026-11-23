@@ -45,7 +45,8 @@ Rules:
 - Variants of one family often differ only in length. Without a registry record, name a
   specific variant only if you can tell it apart; otherwise answer "{UNCERTAIN}".
 - Never answer with a type that is not in the list.
-- reason: one sentence in plain words saying which evidence decided it."""
+- reason: one short sentence, at most 20 words, in plain words, saying which evidence
+  decided it."""
 
 REPLY_SCHEMA = {
     "type": "object",

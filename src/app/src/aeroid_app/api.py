@@ -11,12 +11,15 @@ during startup lifespan.
 """
 
 import asyncio
+import json
 import os
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
 from aeroid_app import contribute, feedback, taxonomy
 from aeroid_app.log import log_event
@@ -108,6 +111,7 @@ def run_pipeline(
     top_k: int = 5,
     crop_box: CropBox | None = None,
     registration: str | None = None,
+    on_stage: Callable[[str, object], None] | None = None,
 ) -> PredictResponse:
     """Execute the cached AeroID inference pipeline."""
     pipeline = get_pipeline()
@@ -118,6 +122,7 @@ def run_pipeline(
             top_k=top_k,
             crop_box=crop_box,
             registration=registration,
+            on_stage=on_stage,
         )
     except (OSError, ValueError) as error:
         raise HTTPException(400, "Could not read the image.") from error
@@ -245,6 +250,89 @@ async def predict(
         image_bytes=len(data),
     )
     return result
+
+
+@app.post("/predict/stream")
+async def predict_stream(
+    file: UploadFile = File(...),
+    top_k: int = Query(default=5, ge=1, le=10),
+) -> StreamingResponse:
+    """The same identification as /predict, sent piece by piece as each stage finishes.
+
+    The reply is a stream of lines, each one JSON object (NDJSON):
+
+        {"stage": "vit", "data": {...}}        the classifier's result
+        {"stage": "ocr", "data": {...}}        the registration reading
+        {"stage": "registry", "data": {...}}   the registry lookup
+        {"stage": "final", "data": {...}}      the complete response, exactly as /predict returns it
+        {"stage": "error", "status": 400, "detail": "..."}   instead of "final" if it failed
+
+    The page uses it to show each step as it completes instead of one long wait. A bad
+    upload is still rejected with a normal error status before any stream starts.
+    """
+    start = time.perf_counter()
+    try:
+        if file.content_type not in ALLOWED_TYPES:
+            raise HTTPException(415, "Please upload a JPEG, PNG or WebP image.")
+        data = await file.read()
+        if not data:
+            raise HTTPException(400, "The uploaded file is empty.")
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Image is larger than 10 MB.")
+    except HTTPException as error:
+        log_event("predict_rejected", severity="WARNING", status=error.status_code,
+                  reason=error.detail, content_type=file.content_type)
+        raise
+
+    filename = file.filename or "upload"
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+    def on_stage(name: str, result: object) -> None:
+        # Called from the worker thread as each stage finishes; hand the line to the event loop.
+        loop.call_soon_threadsafe(queue.put_nowait, {"stage": name, "data": result.model_dump(mode="json")})
+
+    async def work() -> None:
+        try:
+            result = await asyncio.to_thread(run_pipeline, data, filename, top_k=top_k, on_stage=on_stage)
+            log_event(
+                "prediction",
+                request_id=result.request_id,
+                latency_ms=round((time.perf_counter() - start) * 1000),
+                is_stub=result.is_stub,
+                crop_applied=False,
+                answer_kind=result.final.answer_kind,
+                decided_by=result.final.decided_by,
+                variant=result.vit.variant,
+                confidence=result.vit.confidence,
+                family_confidence=result.vit.family_confidence,
+                is_low_confidence=result.vit.is_low_confidence,
+                image_bytes=len(data),
+                streamed=True,
+            )
+            await queue.put({"stage": "final", "data": result.model_dump(mode="json")})
+        except HTTPException as error:
+            log_event("predict_rejected", severity="WARNING", status=error.status_code, reason=error.detail)
+            await queue.put({"stage": "error", "status": error.status_code, "detail": error.detail})
+        except Exception as error:  # noqa: BLE001 — report it on the stream, which is already open
+            log_event("predict_failed", severity="ERROR", error=repr(error))
+            await queue.put({"stage": "error", "status": 500, "detail": "Something went wrong. Please try again."})
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(work())
+
+    async def lines():
+        while (item := await queue.get()) is not None:
+            yield json.dumps(item) + "\n"
+        await task
+
+    return StreamingResponse(
+        lines(),
+        media_type="application/x-ndjson",
+        # Tell proxies (the frontend's Nginx) not to hold lines back until the end.
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+    )
 
 
 @app.post("/feedback", response_model=FeedbackResponse)

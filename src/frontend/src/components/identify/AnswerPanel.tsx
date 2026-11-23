@@ -144,20 +144,6 @@ export function AnswerPanel({
   // Single unified list of visual candidates
   const visualRows = vit.top_k.filter((c, i) => i === 0 || c.confidence >= 0.04).slice(0, 4);
 
-  const agreementLabel = (() => {
-    if (!registry.agreement) return null;
-    if (registry.agreement === 'variant') {
-      return { text: 'Matches photo', tone: 'text-emerald-700' };
-    }
-    if (registry.agreement === 'family') {
-      return { text: 'Same family as photo', tone: 'text-emerald-700' };
-    }
-    if (registry.agreement === 'not_in_model') {
-      return { text: 'Not in the 100-class model', tone: 'text-amber-700' };
-    }
-    return { text: 'Disagrees with photo', tone: 'text-red-700' };
-  })();
-
   const confirmChoice = async (variant: string, label: string, isMatchToFinal: boolean) => {
     setSubmittingFeedback(true);
     setFeedbackError('');
@@ -185,6 +171,24 @@ export function AnswerPanel({
     if (!chosen) return;
     await confirmChoice(chosen, typeText.trim() || chosen, false);
   };
+
+  // One short line on what settled the answer, so the part each tool played is visible.
+  const evidenceLine = (() => {
+    if (isConflict) return null;
+    if (hasRegistryRecord && final.decided_by === 'registry' && activeRegistration) {
+      return registry.agreement === 'variant' || registry.agreement === 'family'
+        ? `${activeRegistration} read from the photo; the registry and the photo agree.`
+        : `${activeRegistration} read from the photo and found in the registry.`;
+    }
+    if (final.decided_by === 'llm') {
+      if (!hasRegistryRecord) return 'No registry match; the LLM judged from the photo.';
+      return final.variant && final.variant === registry.mapped_variant
+        ? `${activeRegistration} read from the photo; the LLM confirmed the registry record.`
+        : 'The LLM went with the photo over the registration that was read.';
+    }
+    if (final.model_name) return 'The LLM was not sure, so this is the classifier\'s answer.';
+    return null;
+  })();
 
   const aboutTarget: AircraftTypeTarget | null =
     !final.is_uncertain && (final.variant || final.family)
@@ -218,7 +222,11 @@ export function AnswerPanel({
 
         <TaxonomyMeter result={result} />
 
-        <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">{final.reasoning}</p>
+        {/* One short line on what settled it, then the explanation sentence */}
+        {evidenceLine && <p className="mt-3 text-sm font-medium text-ink">{evidenceLine}</p>}
+        <p className={`${evidenceLine ? 'mt-1' : 'mt-3'} text-[15px] leading-relaxed text-ink-secondary`}>
+          {final.reasoning}
+        </p>
 
         {/* Explicit side-by-side comparison when registration and photo conflict */}
         {isConflict && hasRegistryRecord && (
@@ -273,38 +281,6 @@ export function AnswerPanel({
           )}
         </div>
       </section>
-
-      {/* 2. Registration evidence: what was read off the photo, and what the registry says about it */}
-      {activeRegistration && (
-        <section aria-label="Registration" className="space-y-2.5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium text-ink-muted">Registration read from the photo</span>
-            <span className="rounded-md bg-navy px-3 py-1 font-mono text-lg tracking-wider text-signal">
-              {activeRegistration}
-            </span>
-          </div>
-          {hasRegistryRecord && !isConflict && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-ink-muted">
-                {isDemoRegistry ? 'Demo registry record' : 'Registry record'}:{' '}
-                <strong className="font-medium text-ink">{registry.aircraft_type}</strong>
-                {registry.operator ? ` · ${registry.operator}` : ''}
-              </span>
-              {agreementLabel && (
-                <span className={`font-medium ${agreementLabel.tone}`}>{agreementLabel.text}</span>
-              )}
-            </div>
-          )}
-          {registry.status === 'no_match' && (
-            <p className="text-sm text-ink-muted">
-              Not in the registry, so the answer comes from the photo alone.
-            </p>
-          )}
-          {ocr.detail && ocr.status === 'ok' && (
-            <p className="text-xs text-ink-muted">{ocr.detail}</p>
-          )}
-        </section>
-      )}
 
       {/* 3. Single Unified Visual Matches List + Tap to Confirm */}
       <section aria-label="Visual matches" className="py-5">

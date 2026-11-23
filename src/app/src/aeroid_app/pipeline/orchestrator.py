@@ -4,7 +4,8 @@ import io
 import os
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import lru_cache
 
 from aeroid_app import registration as reg_module
@@ -224,8 +225,19 @@ class AeroIdPipeline:
         crop_box: CropBox | None = None,
         registration: str | None = None,
         request_id: str | None = None,
+        on_stage: Callable[[str, object], None] | None = None,
     ) -> PredictResponse:
+        """Run every stage and return the full response.
+
+        `on_stage(name, result)` is called as soon as each of "vit", "ocr" and "registry"
+        finishes, so a caller can show progress while the later stages are still running.
+        """
         req_id = request_id or uuid.uuid4().hex[:12]
+
+        def announce(name: str, result: object) -> None:
+            if on_stage is not None:
+                on_stage(name, result)
+
         if self.is_stub or self.vision is None:
             view_box: CropBox | None = None
             try:
@@ -270,15 +282,19 @@ class AeroIdPipeline:
         # User-entered registrations stay in `ctx.user_registration` so OCR is never faked.
         if self.ocr.stage_status != "not_configured":
             with ThreadPoolExecutor(max_workers=2) as pool:
-                vit_future = pool.submit(self.vision.run, ctx)
-                ocr_future = pool.submit(self._run_ocr, ctx)
-                ctx.vit = vit_future.result()
-                ctx.ocr = ocr_future.result()
+                running = {pool.submit(self.vision.run, ctx): "vit", pool.submit(self._run_ocr, ctx): "ocr"}
+                for future in as_completed(running):   # whichever finishes first is announced first
+                    name = running[future]
+                    setattr(ctx, name, future.result())
+                    announce(name, getattr(ctx, name))
         else:
             ctx.vit = self.vision.run(ctx)
+            announce("vit", ctx.vit)
             ctx.ocr = self._run_ocr(ctx)
+            announce("ocr", ctx.ocr)
 
         ctx.registry = self._run_registry(ctx)
+        announce("registry", ctx.registry)
         ctx.router = self._run_router(ctx)
         final = self._run_synthesis(ctx)
         total_ms = round((time.perf_counter() - total_start) * 1000)

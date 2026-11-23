@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, predictAircraft } from '../../api/client';
+import { ApiError, predictAircraftStream } from '../../api/client';
 import type {
   ContributeClass,
   HealthResponse,
@@ -10,6 +10,7 @@ import { createThumbnailDataUrl, formatBytes } from '../../lib/imageTools';
 import type { AircraftTypeTarget } from '../drawers/AircraftTypeDrawer';
 import type { AppRoute } from '../layout/TopBar';
 import { AnswerPanel } from './AnswerPanel';
+import { EvidenceCards, type StageProgress } from './EvidenceCards';
 import { FamilyScaleGuide } from './FamilyScaleGuide';
 import { IdentifyLanding } from './IdentifyLanding';
 
@@ -50,6 +51,8 @@ export function IdentifyPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictResponse | null>(null);
+  // The stages that have reported so far while a request is running.
+  const [progress, setProgress] = useState<StageProgress>({});
 
   useEffect(() => {
     return () => {
@@ -66,12 +69,11 @@ export function IdentifyPage({
     async (file: File, previewUrl: string) => {
       setLoading(true);
       setError(null);
+      setProgress({});
       try {
-        const prediction = await predictAircraft(file, file.name, {
-          topK: 5,
-          cropBox: null,
-          registration: null,
-        });
+        const prediction = await predictAircraftStream(file, file.name, (stage, data) =>
+          setProgress((seen) => ({ ...seen, [stage]: data })),
+        );
         setResult(prediction);
 
         const thumbUrl = await createThumbnailDataUrl(previewUrl);
@@ -155,16 +157,22 @@ export function IdentifyPage({
   };
 
   const activePhotoUrl = restoredEntry ? restoredEntry.thumbnailDataUrl || null : sourceUrl;
-  // Show to-scale fuselage comparison under the photo on multi-variant family answers (balances columns).
-  const guideFamily =
-    activeResult && activeResult.final.answer_kind === 'family'
-      ? activeResult.final.family
-      : null;
-  const guideCandidates = activeResult
-    ? activeResult.vit.top_k
-        .filter((c) => c.family === guideFamily)
-        .map((c) => c.variant)
-    : [];
+  // The to-scale family comparison is shown whenever the answer belongs to a family that
+  // has one. The contenders are highlighted: the identified variant, or on a family-only
+  // answer the classifier's guesses within that family.
+  const guideFamily = activeResult?.final.family ?? null;
+  const identifiedVariant =
+    activeResult && activeResult.final.answer_kind === 'variant' ? activeResult.final.variant : null;
+  const guideCandidates = !activeResult
+    ? []
+    : identifiedVariant
+      ? [identifiedVariant]
+      : activeResult.vit.top_k.filter((c) => c.family === guideFamily).map((c) => c.variant);
+
+  // The cards show the finished result when there is one, else whatever has arrived so far.
+  const shownProgress: StageProgress = activeResult
+    ? { vit: activeResult.vit, ocr: activeResult.ocr, registry: activeResult.registry }
+    : progress;
 
   const loadingText =
     health?.stages.ocr === 'ok'
@@ -269,11 +277,12 @@ export function IdentifyPage({
                 </p>
               )}
 
-              {/* To-scale family comparison under the photo balances the two-column layout */}
+              {/* To-scale family comparison, whenever the answer's family has one */}
               {guideFamily && (
                 <FamilyScaleGuide
                   family={guideFamily}
                   candidateVariants={guideCandidates}
+                  identifiedVariant={identifiedVariant}
                   onOpenAircraftType={onOpenAircraftType}
                 />
               )}
@@ -303,6 +312,15 @@ export function IdentifyPage({
               ) : null}
             </div>
           </div>
+
+          {(loading || activeResult) && (
+            <EvidenceCards
+              health={health}
+              progress={shownProgress}
+              final={activeResult?.final ?? null}
+              loading={loading}
+            />
+          )}
         </div>
       }
     </div>

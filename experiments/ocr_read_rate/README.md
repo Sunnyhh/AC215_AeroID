@@ -46,6 +46,22 @@ numbers. The rules choose the registration among them.
 - **Another aircraft's registration:** a background aircraft is read (`B-6453` for B-30CE).
 - **Misreads too far from the truth:** `HIL7837` for HL7637.
 
+## Resolution cannot be traded for speed
+
+On Cloud Run (2 CPUs) the OCR takes about 8 s for a 7 MB photo, so shrinking the photo was
+tested on 40 of the 150 photos (every fourth one), with two threads on an M2 laptop:
+
+| Setting | Read exactly | Nothing picked | Seconds per photo |
+|---|---|---|---|
+| Default: text detection on a 2000 px image | 31 | 6 | 1.19 |
+| Text detection on a 1280 px image | 22 | 15 | 0.54 |
+| Text detection on a 960 px image | 9 | 28 | 0.32 |
+| Whole photo shrunk to 1280 px | 15 | 21 | 0.54 |
+
+Registrations are small, so the read rate collapses with resolution. The app keeps the
+default and gets its speed from elsewhere: decoding large JPEGs at reduced size, and more
+CPU for the service.
+
 ## Caveats
 
 - **The rules were adjusted on these same 150 photos,** so the numbers are optimistic for

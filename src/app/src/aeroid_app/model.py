@@ -331,7 +331,13 @@ class VitPredictor:
         """
         from PIL import Image
 
-        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        image = Image.open(io.BytesIO(image_bytes))
+        if crop_box is None:
+            # A camera original is far larger than the model's input. For a JPEG, `draft`
+            # decodes it at a reduced size straight away (still at least twice the input
+            # size), which is several times faster than decoding every pixel first.
+            image.draft("RGB", (self.img_size * 2, self.img_size * 2))
+        image = image.convert("RGB")
         orig_w, orig_h = image.size
         applied_crop: tuple[float, float, float, float] | None = None
         if crop_box is not None:

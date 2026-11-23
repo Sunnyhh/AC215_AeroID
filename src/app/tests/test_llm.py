@@ -153,3 +153,16 @@ def test_llm_is_off_unless_asked_for_and_health_says_which_model(monkeypatch):
     get_pipeline.cache_clear()
     pipeline, _response = run(FakeJudge())
     assert pipeline.llm_model == "fake-flash-lite"
+
+
+# ---------- Streaming progress (/predict/stream) ----------
+def test_stages_are_announced_as_they_finish_and_before_the_final_answer():
+    seen: list[str] = []
+    pipeline = build_pipeline(None, synthesis=LlmSynthesisStage(FakeJudge("Boeing 737-800")))
+    pipeline.vision = FakeVisionStage(confidence=0.57, family_confidence=0.70)
+    pipeline.is_stub = False
+    pipeline.ocr = RapidOcrStage(FakeReader(text("B-1737", 0.97)))
+    pipeline.registry = OpenSkyRegistryStage(model_classes={"737-800"})
+    response = pipeline.run(photo(), "plane.jpg", on_stage=lambda name, result: seen.append(f"{name}:{result.status}"))
+    assert sorted(seen[:2]) == ["ocr:ok", "vit:ok"] and seen[2] == "registry:ok"
+    assert response.final.aircraft_type == "Boeing 737-800"
