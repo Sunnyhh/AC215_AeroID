@@ -365,6 +365,30 @@ Input/output schema, error codes and an example response are in
 [src/app/README.md](src/app/README.md#api). Tests: `cd src/app && uv run pytest` (11 tests, including the
 real-model path with a tiny checkpoint).
 
+## Testing and CI
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+on GitHub Actions. The run fails if any step fails.
+
+| Step | Tool | What it checks |
+|---|---|---|
+| Install | `uv sync --locked` | The exact versions in `src/app/uv.lock` |
+| Lint | `ruff check src tests` | Style errors and common bugs |
+| Tests | `pytest` | 151 tests in `src/app/tests/` (API, pipeline, OCR, LLM, contribute, site) |
+| Coverage gate | `pytest-cov --cov-fail-under=70` | At least 70% of `aeroid_app` is run by the tests (currently 93%) |
+
+Run the same checks locally:
+
+```bash
+cd src/app
+uv sync --locked
+uv run --locked ruff check src tests
+uv run --locked --with pytest-cov pytest --cov=aeroid_app --cov-report=term --cov-fail-under=70
+```
+
+CI currently covers the backend app (`src/app`). The frontend and the data/model pipeline
+packages are tested separately and are not yet part of CI.
+
 ## Data Versioning
 
 Data never enters git; the pipeline records *which* data each artifact came from instead:
