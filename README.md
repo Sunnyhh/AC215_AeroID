@@ -379,6 +379,19 @@ on GitHub Actions. The run fails if any step fails.
 | Frontend lint | `npm run lint` (ESLint) | Style errors and common bugs in `src/frontend` |
 | Frontend tests | `npm test` (Vitest) | 18 tests in `src/frontend/src/test/` |
 | Frontend build | `npm run build` (TypeScript + Vite) | Type errors; the site builds for production (Node 22, as in the Dockerfile) |
+| System test | `docker compose up --build --wait` + `curl` | The full app starts with one command; a photo uploaded through the frontend (`:3000/api/predict`) gets an answer from the backend |
+
+### Testing strategy
+
+| Level | What it checks | Where |
+|---|---|---|
+| Unit | One function or stage on its own (OCR picking, LLM prompt and reply parsing, pipeline stages) | `src/app/tests/test_ocr.py`, `test_llm.py`, `test_pipeline.py` |
+| Integration | The real FastAPI app in-process via `TestClient`: endpoints, request validation, response shapes | `src/app/tests/test_api.py`, `test_contribute.py`, `test_site.py` |
+| Frontend | React components and pages render and behave correctly | `src/frontend/src/test/App.test.tsx` (Vitest) |
+| System (end-to-end) | The running containers: frontend on `:3000`, backend on `:8000`, a photo through `/api/predict` | `system` job in `.github/workflows/ci.yml` |
+
+The system test runs in stub mode (no model weights or cloud credentials in CI), so it checks the
+wiring of the whole app, not the model's accuracy.
 
 Run the same checks locally:
 
