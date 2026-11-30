@@ -40,3 +40,27 @@ jobs:
         run: npm test
       - name: Build (TypeScript + Vite)
         run: npm run build
+
+  system:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the full app (docker compose up --build), wait until healthy
+        run: docker compose up --build -d --wait
+      - name: Backend health
+        run: curl -fsS http://localhost:8000/health
+      - name: Frontend serves the website
+        run: curl -fsS http://localhost:3000/ | grep -qi "<!doctype html>"
+      - name: Frontend reaches the backend through /api
+        run: curl -fsS http://localhost:3000/api/health
+      - name: User flow - upload a photo through the frontend
+        run: |
+          curl -fsS -F "file=@docs/milestone4/assets/cover_blueprint.jpg" http://localhost:3000/api/predict -o predict.json
+          grep -q '"request_id"' predict.json
+          grep -q '"vit"' predict.json
+      - name: Show container logs if a step failed
+        if: failure()
+        run: docker compose logs
+      - name: Stop the app
+        if: always()
+        run: docker compose down
