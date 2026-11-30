@@ -376,6 +376,9 @@ on GitHub Actions. The run fails if any step fails.
 | Lint | `ruff check src tests` | Style errors and common bugs |
 | Tests | `pytest` | 151 tests in `src/app/tests/` (API, pipeline, OCR, LLM, contribute, site) |
 | Coverage gate | `pytest-cov --cov-fail-under=70` | At least 70% of `aeroid_app` is run by the tests (currently 93%) |
+| Frontend lint | `npm run lint` (ESLint) | Style errors and common bugs in `src/frontend` |
+| Frontend tests | `npm test` (Vitest) | 18 tests in `src/frontend/src/test/` |
+| Frontend build | `npm run build` (TypeScript + Vite) | Type errors; the site builds for production (Node 22, as in the Dockerfile) |
 
 Run the same checks locally:
 
@@ -386,8 +389,18 @@ uv run --locked ruff check src tests
 uv run --locked --with pytest-cov pytest --cov=aeroid_app --cov-report=term --cov-fail-under=70
 ```
 
-CI currently covers the backend app (`src/app`). The frontend and the data/model pipeline
-packages are tested separately and are not yet part of CI.
+Frontend, locally (Node 22):
+
+```bash
+cd src/frontend
+npm ci
+npm run lint
+npm test
+npm run build
+```
+
+The backend and frontend run as two parallel CI jobs. The data/model pipeline packages are
+tested separately and are not yet part of CI.
 
 ## Data Versioning
 
