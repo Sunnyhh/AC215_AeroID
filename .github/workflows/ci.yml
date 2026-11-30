@@ -19,3 +19,24 @@ jobs:
         run: uv run --locked ruff check src tests
       - name: Tests with coverage gate (70%)
         run: uv run --locked --with pytest-cov pytest --cov=aeroid_app --cov-report=term --cov-fail-under=70
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Tests (Vitest)
+        run: npm test
+      - name: Build (TypeScript + Vite)
+        run: npm run build
