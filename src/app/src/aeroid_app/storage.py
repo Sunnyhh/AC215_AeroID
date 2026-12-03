@@ -9,6 +9,7 @@ cloud access. Both backends hold the same flat layout:
   uploads/<image_id>.<ext>    the original file, byte for byte
   uploads/<image_id>.json     its label record
   contributors.json           who may upload (see contributors.py)
+  gallery/                    public copies of the photos chosen for it (see gallery.py)
 
 The data pipeline's `convert-2026` command reads this folder and writes the
 FGVC-style dataset next to it.
@@ -40,6 +41,9 @@ class LocalBackend:
         path = self.root / name
         return path.read_bytes() if path.is_file() else None
 
+    def delete(self, name: str) -> None:
+        (self.root / name).unlink(missing_ok=True)
+
     def list_names(self, prefix: str, suffix: str) -> list[str]:
         folder = self.root / prefix
         if not folder.is_dir():
@@ -65,6 +69,11 @@ class GcsBackend:
     def read(self, name: str) -> bytes | None:
         blob = self.bucket.blob(self._name(name))
         return blob.download_as_bytes() if blob.exists() else None
+
+    def delete(self, name: str) -> None:
+        blob = self.bucket.blob(self._name(name))
+        if blob.exists():
+            blob.delete()
 
     def list_names(self, prefix: str, suffix: str) -> list[str]:
         start = self._name(prefix) + "/"

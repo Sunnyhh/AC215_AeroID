@@ -25,6 +25,7 @@ interface QueueRow {
   registration: string;
   regInvalid: boolean;
   noReg: boolean;
+  gallery: boolean;
   saved: boolean;
   uploading: boolean;
   note: string;
@@ -215,6 +216,7 @@ export function ContributePage({ onGoIdentify }: ContributePageProps) {
           registration: '',
           regInvalid: false,
           noReg: false,
+          gallery: false,
           saved: false,
           uploading: false,
           note: '',
@@ -329,6 +331,7 @@ export function ContributePage({ onGoIdentify }: ContributePageProps) {
           variant: row.variant!,
           otherType: row.variant === otherKey ? row.otherType.trim() : '',
           registration: row.noReg ? '' : row.registration.trim(),
+          gallery: row.gallery,
           passcode: unlockedPasscode,
           name: signedInName,
         });
@@ -619,6 +622,17 @@ export function ContributePage({ onGoIdentify }: ContributePageProps) {
                         className="rounded border-rule-strong accent-accent"
                       />
                       Registration not visible
+                    </label>
+
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={row.saved || row.uploading}
+                        checked={row.gallery}
+                        onChange={(e) => updateRow(row.id, { gallery: e.target.checked })}
+                        className="rounded border-rule-strong accent-accent"
+                      />
+                      Show in the public Gallery
                     </label>
 
                     {index > 0 && !row.saved && (

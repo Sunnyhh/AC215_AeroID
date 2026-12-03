@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchCatalog, fetchHealth, fetchPlayRounds } from './api/client';
 import type { CatalogResponse, HealthResponse, HistoryItem, PredictResponse } from './api/types';
+import { AskPage } from './components/ask/AskPage';
 import { ContributePage } from './components/contribute/ContributePage';
+import { GalleryPage } from './components/gallery/GalleryPage';
 import { HangarPage } from './components/hangar/HangarPage';
 import {
   AircraftTypeDrawer,
@@ -13,7 +15,6 @@ import { HistoryDrawer } from './components/drawers/HistoryDrawer';
 import { IdentifyPage } from './components/identify/IdentifyPage';
 import { TopBar, type AppRoute } from './components/layout/TopBar';
 import { PlayPage } from './components/play/PlayPage';
-import { ComingSoonPage } from './components/soon/ComingSoonPage';
 import type { AircraftCard } from './data/cards';
 import { PLAY_ROUNDS, ROUNDS_PER_GAME, type PlayRound } from './data/playRounds';
 import { useHangar } from './hooks/useHangar';
@@ -166,10 +167,12 @@ export function App() {
             onGoIdentify={() => navigate('identify')}
             onClear={hangar.clear}
           />
+        ) : route === 'gallery' ? (
+          <GalleryPage onGoContribute={() => navigate('contribute')} />
         ) : route === 'play' ? (
           playPool && <PlayPage pool={playPool} onGoIdentify={() => navigate('identify')} />
-        ) : route !== 'identify' ? (
-          <ComingSoonPage route={route} onGoIdentify={() => navigate('identify')} />
+        ) : route === 'ask' ? (
+          <AskPage health={health} latest={historyItems[0]?.response ?? null} />
         ) : (
           <IdentifyPage
             health={health}

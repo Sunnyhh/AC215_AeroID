@@ -1,12 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import type { PredictResponse } from '../api/types';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HealthResponse, PredictResponse } from '../api/types';
 import { CatalogDrawer } from '../components/drawers/CatalogDrawer';
 import { AnswerPanel } from '../components/identify/AnswerPanel';
 import { EvidenceCards } from '../components/identify/EvidenceCards';
 import { FamilyScaleGuide } from '../components/identify/FamilyScaleGuide';
 import { TopBar } from '../components/layout/TopBar';
-import { ComingSoonPage } from '../components/soon/ComingSoonPage';
+import { AskPage } from '../components/ask/AskPage';
+import { GalleryPage } from '../components/gallery/GalleryPage';
 import { HangarPage } from '../components/hangar/HangarPage';
 import { PlayPage } from '../components/play/PlayPage';
 import { PLAY_ROUNDS, ROUNDS_PER_GAME, newGame } from '../data/playRounds';
@@ -353,7 +354,7 @@ describe('AnswerPanel & FamilyScaleGuide', () => {
   });
 });
 
-describe('TopBar & ComingSoonPage', () => {
+describe('TopBar', () => {
   it('links to every page and marks the current one', () => {
     const onNavigate = vi.fn();
     render(
@@ -374,15 +375,6 @@ describe('TopBar & ComingSoonPage', () => {
     expect(screen.getByRole('button', { name: 'Hangar' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(onNavigate).toHaveBeenCalledWith('play');
-  });
-
-  it('names the planned feature and links back to Identify', () => {
-    const onGoIdentify = vi.fn();
-    render(<ComingSoonPage route="gallery" onGoIdentify={onGoIdentify} />);
-    expect(screen.getByRole('heading', { name: 'Gallery' })).toBeInTheDocument();
-    expect(screen.getByText('COMING SOON')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Identify an aircraft' }));
-    expect(onGoIdentify).toHaveBeenCalled();
   });
 });
 
@@ -582,5 +574,73 @@ describe('Play', () => {
   it('draws the airport skyline as decoration only', () => {
     render(<PlayPage onGoIdentify={() => {}} />);
     expect(screen.getByTestId('airport-skyline')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('Gallery', () => {
+  const serve = (body: unknown, status = 200) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts empty and points to Contribute', async () => {
+    serve([]);
+    const onGoContribute = vi.fn();
+    render(<GalleryPage onGoContribute={onGoContribute} />);
+    expect(await screen.findByText('No photos yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Contribute photos' }));
+    expect(onGoContribute).toHaveBeenCalled();
+  });
+
+  it('shows labelled photos and finds them by type or registration', async () => {
+    serve([
+      { image_id: 'f00000001', aircraft: 'Airbus A319', registration: 'G-EUPT', added_at: '2026-12-01' },
+      { image_id: 'f00000002', aircraft: 'Boeing 787-9', registration: null, added_at: '2026-11-30' },
+    ]);
+    render(<GalleryPage onGoContribute={() => {}} />);
+    expect(await screen.findByAltText('Airbus A319')).toHaveAttribute('src', '/api/gallery/photos/f00000001');
+    fireEvent.change(screen.getByLabelText('Search the gallery'), { target: { value: 'geupt' } });
+    expect(screen.queryByAltText('Boeing 787-9')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search the gallery'), { target: { value: 'zzz' } });
+    expect(screen.getByText(/No photos match/)).toBeInTheDocument();
+  });
+
+  it('says so when the gallery cannot be loaded', async () => {
+    serve({ detail: 'broken' }, 500);
+    render(<GalleryPage onGoContribute={() => {}} />);
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not load the gallery'));
+  });
+});
+
+describe('Ask', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const reply = (body: unknown, status = 200) => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('answers a question and sends the latest identification along', async () => {
+    const fetchMock = reply({ answer: 'The registry listed it.' });
+    render(<AskPage health={null} latest={makeResponse()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Why did you answer/ }));
+    expect(await screen.findByText('The registry listed it.')).toBeInTheDocument();
+    const sent = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(sent.evidence.answer).toBe('Airbus A320 family');
+    expect(sent.messages).toHaveLength(1);
+  });
+
+  it('keeps the question when the answer fails', async () => {
+    reply({ detail: 'Please try again.' }, 502);
+    render(<AskPage health={null} latest={null} />);
+    fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'A350 or 787?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please try again.');
+    expect(screen.getByLabelText('Your question')).toHaveValue('A350 or 787?');
+  });
+
+  it('says so when the language model is off', () => {
+    render(<AskPage health={{ llm_model: null } as HealthResponse} latest={null} />);
+    expect(screen.getByRole('note')).toHaveTextContent('not switched on');
+    expect(screen.getByLabelText('Your question')).toBeDisabled();
   });
 });
