@@ -19,6 +19,7 @@ one of the names on the contributor list (see contributors.py): a name is picked
 never typed, so it is always spelled the same.
 """
 
+import asyncio
 import hashlib
 import io
 import re
@@ -28,7 +29,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image
 
-from aeroid_app import contributors, registration_types, taxonomy
+from aeroid_app import contributors, gallery, registration_types, taxonomy
 from aeroid_app.log import log_event
 from aeroid_app.registration import normalize
 from aeroid_app.storage import get_store, record_type
@@ -124,6 +125,7 @@ async def contribute(
     other_type: str = Form(""),
     registration: str = Form(""),
     reg_legible: str = Form(""),
+    show_in_gallery: bool = Form(False, alias="gallery"),
     x_contribute_passcode: str | None = Header(default=None),
     x_contribute_name: str | None = Header(default=None),
 ) -> dict:
@@ -148,6 +150,11 @@ async def contribute(
         if known and known != record_type(record) and not previous:
             warnings.append(f"{record['registration']} was saved earlier as {known}.")
     store.save(record, data, CONTENT_TYPES[record["image"].rsplit(".", 1)[1]])
+    # The contributor's choice, made again with every upload of the photo.
+    if show_in_gallery:
+        await asyncio.to_thread(gallery.publish, store, record, data)
+    elif previous:
+        gallery.withdraw(store, record["image_id"])
     log_event("contribution", image_id=record["image_id"], photographer=photographer,
               variant=record["variant"],
               has_registration=record["registration"] is not None,

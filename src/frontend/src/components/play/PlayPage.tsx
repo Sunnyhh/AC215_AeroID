@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { newGame, type AeroIdAnswer, type PlayRound } from '../../data/playRounds';
-import { AirportSkyline } from './AirportSkyline';
+import { AirportSkyline } from '../layout/AirportSkyline';
 
 interface PlayPageProps {
   /** The photos to draw from; the CC0 set unless given. */

@@ -374,10 +374,10 @@ on GitHub Actions. The run fails if any step fails.
 |---|---|---|
 | Install | `uv sync --locked` | The exact versions in `src/app/uv.lock` |
 | Lint | `ruff check src tests` | Style errors and common bugs |
-| Tests | `pytest` | 153 tests in `src/app/tests/` (API, pipeline, OCR, LLM, contribute, site) |
+| Tests | `pytest` | 171 tests in `src/app/tests/` (API, pipeline, OCR, LLM, contribute, site) |
 | Coverage gate | `pytest-cov --cov-fail-under=70` | At least 70% of `aeroid_app` is run by the tests (currently 93%) |
 | Frontend lint | `npm run lint` (ESLint) | Style errors and common bugs in `src/frontend` |
-| Frontend tests | `npm test` (Vitest) | 24 tests in `src/frontend/src/test/` |
+| Frontend tests | `npm test` (Vitest) | 29 tests in `src/frontend/src/test/` |
 | Frontend build | `npm run build` (TypeScript + Vite) | Type errors; the site builds for production (Node 22, as in the Dockerfile) |
 | System test | `docker compose up --build --wait` + `curl` | The full app starts with one command; a photo uploaded through the frontend (`:3000/api/predict`) gets an answer from the backend |
 

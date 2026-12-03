@@ -231,7 +231,8 @@ registration box and an aircraft-type search box.
 | GET | `/contribute/registration?value=` | A typed registration in its stored form, and its aircraft type(s) from the aircraft database |
 | GET | `/contribute/names` | The contributor names to pick from |
 | GET | `/contribute/registrations` | Registrations saved so far and their aircraft type |
-| POST | `/contribute` | One photo (JPEG, PNG or WebP, up to 30 MB) and its labels |
+| POST | `/contribute` | One photo (JPEG, PNG or WebP, up to 30 MB) and its labels; `gallery=true` also shows it in the public Gallery |
+| GET | `/gallery`, `/gallery/photos/{image_id}` | The photos chosen for the Gallery (public) |
 
 *(The Contribute UI is served at `/contribute` by the React container on `:3000`.)*
 

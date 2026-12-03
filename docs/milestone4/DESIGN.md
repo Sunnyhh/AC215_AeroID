@@ -77,7 +77,10 @@ The photos are fixed, so AeroID's answers were recorded once from the live appli
 | **Supported aircraft** | Searchable list of 197 types: 100 the model knows and 97 being collected |
 | **History** | The last identifications on this device |
 | **Details** | Model name, time per step and raw scores, for debugging and review |
-| **Gallery** and **Ask** | Planned; they show a "coming soon" page |
+| **Gallery** (`/gallery`) | The team's own photos, labelled by type and registration. A photo appears only if its contributor ticks a box; the public copy has no camera or location data |
+| **Ask** (`/ask`) | A chat about telling aircraft apart, and about why AeroID gave its latest answer. It uses the same Gemini model |
+
+![Ask AeroID explaining an identification](screenshots/ask.png)
 
 ![Hangar](screenshots/hangar.png)
 
@@ -194,6 +197,8 @@ Interactive documentation is at `http://localhost:8000/docs`. Through the websit
 | GET | `/catalog` | | All 197 aircraft types, and whether the model knows each |
 | POST | `/predict` | `file` (JPEG, PNG or WebP, up to 10 MB); optional crop and registration | `vit`, `ocr`, `registry`, `router`, `final` |
 | POST | `/predict/stream` | `file` | One JSON line per step, then the same response as `/predict` |
+| POST | `/ask` | `messages`, optional `evidence` (JSON) | `answer`; 503 when the LLM is off, 429 after the daily limit |
+| GET | `/gallery`, `/gallery/photos/{image_id}` | | Photos chosen for the Gallery, newest first |
 | GET | `/play/rounds`, `/play/photos/{name}` | | Dataset photos for the game; empty unless this machine has them |
 | POST | `/feedback` | Request ID, `correct` or `wrong`, and optionally the right variant | `recorded` |
 | GET | `/contribute/config` | | Upload limit and aircraft types |
@@ -207,7 +212,7 @@ Rejected uploads return a clear message with status 400 (unreadable), 413 (too l
 
 ```text
 src/frontend/        React application (container 1)
-  src/components/    one folder per page: identify, hangar, play, contribute...
+  src/components/    one folder per page: identify, hangar, play, gallery...
   src/api/           the only code that calls the backend
   src/data/          trading cards, game rounds, family guides
 src/app/             FastAPI backend (container 2)
@@ -225,8 +230,8 @@ vertex/              Vertex AI training job and pipeline
 
 | Part | Tests | Run in CI |
 |---|---|---|
-| Backend | 153 (93% coverage) | Yes |
-| Frontend | 24 | Yes |
+| Backend | 171 (93% coverage) | Yes |
+| Frontend | 29 | Yes |
 | Whole application in Docker | Upload a photo through the website | Yes |
 | Data pipeline and Vertex pipeline | 48 | Not yet; run with `make test-pipeline` |
 
@@ -242,4 +247,3 @@ vertex/              Vertex AI training job and pipeline
 
 - Measure the photo model on the team's own photos, then test automatic cropping at the training resolution and retrain with more varied photos.
 - Add the data and Vertex pipeline tests to CI, and deploy automatically when code is merged.
-- Build the Gallery and Ask pages.

@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from aeroid_app import contribute, feedback, play, taxonomy
+from aeroid_app import ask, contribute, feedback, gallery, play, taxonomy
 from aeroid_app.log import log_event
 from aeroid_app.model import (
     family_confidence_threshold,
@@ -84,7 +84,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+app.include_router(ask.router)
 app.include_router(contribute.router)
+app.include_router(gallery.router)
 app.include_router(play.router)
 
 

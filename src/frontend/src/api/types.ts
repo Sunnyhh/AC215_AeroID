@@ -224,6 +224,19 @@ export interface ContributeUploadResponse {
   warnings: string[];
 }
 
+export interface AskMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/** A photo in the public Gallery. */
+export interface GalleryItem {
+  image_id: string;
+  aircraft: string;
+  registration: string | null;
+  added_at: string;
+}
+
 export interface FeedbackResponse {
   status: 'recorded';
   request_id: string;

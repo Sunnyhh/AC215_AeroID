@@ -1,9 +1,11 @@
 import type {
+  AskMessage,
   CatalogResponse,
   ContributeConfig,
   ContributeUploadResponse,
   CropBox,
   FeedbackResponse,
+  GalleryItem,
   HealthResponse,
   PredictResponse,
   RegistrationCheckResponse,
@@ -37,6 +39,33 @@ async function parseJson<T>(response: Response): Promise<T> {
 export async function fetchHealth(): Promise<HealthResponse> {
   const response = await fetch(`${API_BASE}/health`);
   return parseJson<HealthResponse>(response);
+}
+
+/** The next answer in a conversation. `about` is the identification it may refer to. */
+export async function askAeroId(messages: AskMessage[], about: PredictResponse | null): Promise<string> {
+  const response = await fetch(`${API_BASE}/ask`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: messages.slice(-11), // an odd number, so it still starts with the visitor
+      evidence: about && {
+        answer: about.final.aircraft_type,
+        reason: about.final.reasoning.slice(0, 600),
+        guesses: about.vit.top_k.slice(0, 5).map(({ label, confidence }) => ({ label, confidence })),
+        registration: about.ocr.registration,
+        registry_type: about.registry.aircraft_type,
+      },
+    }),
+  });
+  return (await parseJson<{ answer: string }>(response)).answer;
+}
+
+export async function fetchGallery(): Promise<GalleryItem[]> {
+  return parseJson<GalleryItem[]>(await fetch(`${API_BASE}/gallery`));
+}
+
+export function galleryPhotoUrl(imageId: string): string {
+  return `${API_BASE}/gallery/photos/${imageId}`;
 }
 
 /** Dataset photos for the Play game, when this machine has them (see aeroid_app/play.py). */
@@ -188,6 +217,7 @@ export async function uploadContribution(params: {
   variant: string;
   otherType: string;
   registration: string;
+  gallery: boolean;
   passcode: string;
   name: string;
 }): Promise<ContributeUploadResponse> {
@@ -196,6 +226,7 @@ export async function uploadContribution(params: {
   body.append('variant', params.variant);
   body.append('other_type', params.otherType);
   body.append('registration', params.registration);
+  body.append('gallery', String(params.gallery));
   const response = await fetch(`${API_BASE}/contribute`, {
     method: 'POST',
     body,

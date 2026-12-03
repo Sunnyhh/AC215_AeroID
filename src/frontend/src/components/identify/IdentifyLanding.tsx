@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from 'react';
 import type { HealthResponse } from '../../api/types';
+import { AirportSkyline } from '../layout/AirportSkyline';
 import type { AppRoute } from '../layout/TopBar';
 
 interface IdentifyLandingProps {
@@ -17,19 +18,17 @@ interface IdentifyLandingProps {
 const PLANE_PATH =
   'M12 2c.8 0 1.4 1 1.4 2.4V9l7.6 4.6v1.8L13.4 13v5l2.2 1.6V21L12 20l-3.6 1v-1.4L10.6 18v-5L3 15.4v-1.8L10.6 9V4.4C10.6 3 11.2 2 12 2z';
 
-const TILES: { route: AppRoute; path: string; name: string; about: string; live?: boolean }[] = [
+const TILES: { route: AppRoute; path: string; name: string; about: string }[] = [
   {
     route: 'hangar',
     path: '/hangar',
     name: 'Hangar',
-    live: true,
     about: 'Every type you identify becomes a trading card. Flip it for the story and specs.',
   },
   {
     route: 'play',
     path: '/play',
     name: 'Beat the model',
-    live: true,
     about: 'Same photo, same question. See whether you or AeroID names the plane correctly.',
   },
   {
@@ -83,7 +82,8 @@ export function IdentifyLanding({
 
   return (
     <div>
-      <header className="bg-navy px-4 pb-16 pt-14 text-white sm:px-6 lg:px-8">
+      <header className="relative isolate overflow-hidden bg-navy px-4 pb-60 pt-14 text-white sm:px-6 lg:px-8">
+        <AirportSkyline className="absolute bottom-0 right-0 -z-10 h-60 w-auto max-w-none overflow-visible" />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-12 gap-y-8">
           <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-5">
             <p className="font-mono text-[13px] tracking-widest text-signal">
@@ -232,7 +232,6 @@ export function IdentifyLanding({
               >
                 <h3 className="flex flex-wrap items-center font-display text-[28px] font-bold uppercase leading-none">
                   {tile.name}
-                  {!tile.live && <Soon />}
                 </h3>
                 <p className="text-ink-muted">{tile.about}</p>
               </a>

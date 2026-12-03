@@ -165,6 +165,26 @@ class GeminiJudge:
                            usage.prompt_token_count if usage else None,
                            usage.candidates_token_count if usage else None)
 
+    def chat(self, system: str, turns: list[tuple[str, str]]) -> str:
+        """The next reply in a conversation of ("user" or "assistant", text) turns."""
+        from google.genai import types
+
+        response = self._client.models.generate_content(
+            model=self.model,
+            contents=[types.Content(role="user" if role == "user" else "model",
+                                    parts=[types.Part.from_text(text=text)]) for role, text in turns],
+            config=types.GenerateContentConfig(
+                system_instruction=system,
+                temperature=0.2,
+                max_output_tokens=400,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+                http_options=types.HttpOptions(timeout=TIMEOUT_MS),
+            ),
+        )
+        if not (response.text or "").strip():
+            raise ValueError("empty LLM reply")
+        return response.text.strip()
+
 
 class DailyLimit:
     """Allows at most `limit` calls per UTC day, per running instance of the app."""
