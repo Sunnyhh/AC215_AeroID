@@ -1,256 +1,245 @@
-# AeroID — Application Design Document (Milestone 4)
+# AeroID: Application Design Document (Milestone 4)
 
-> **Course:** Harvard AC 215 — Production AI Systems (Fall 2026)  
-> **Team #100:** Allen Xu, Jeff Dai, Saurabh Saugar, Sunny Li  
-> **Deliverable:** Milestone 4, Deliverable 1 — Application Design Document  
-> **Rendered PDF:** [`AeroID_Application_Design_Document.pdf`](AeroID_Application_Design_Document.pdf)  
-> **Related Docs:** [Root README](../../README.md) · [Backend API README](../../src/app/README.md) · [Frontend README](../../src/frontend/README.md) · [MS2 Wireframe](../app_wireframe.md)
+> **Course:** Harvard AC 215, Fall 2026
+> **Team #100:** Allen Xu, Jeff Dai, Saurabh Saugar, Sunny Li
+> **PDF version:** [`AeroID_Application_Design_Document.pdf`](AeroID_Application_Design_Document.pdf)
+> **Related:** [Root README](../../README.md) · [Backend README](../../src/app/README.md) · [Frontend README](../../src/frontend/README.md)
 
----
+## 1. Overview
 
-## 1. Overview & Design Goals
+AeroID names the exact aircraft variant in a photo: a *Boeing 737-800*, not just "a Boeing". Variants of one family often differ only in length, so a photo alone is not always enough. AeroID therefore combines four sources of evidence:
 
-AeroID identifies commercial and general-aviation aircraft variants (such as *Boeing 737-800* vs. *737-900* or *Airbus A318* vs. *A320*) from photographs.
+1. **Vision:** a fine-tuned Vision Transformer (ViT) compares the photo with 100 aircraft variants.
+2. **OCR:** the registration painted on the aircraft is read from the photo.
+3. **Registry:** the registration is looked up to find the type that airframe is registered as.
+4. **Verdict:** a language model (LLM) weighs the evidence and gives the answer with a one-sentence reason. If the LLM is off or fails, fixed rules decide instead.
 
-Milestone 4 delivers a locally runnable, containerized full-stack application (`src/frontend` + `src/app`) built around our Milestone 3 Vision Transformer (`vit-s16-384-box-strong-e30`, 70.9% validation mean per-class accuracy over 100 FGVC-Aircraft variants), while settling the backend contracts and pipeline interfaces so upcoming stages (**Tail-Number OCR**, **Airframe Registry Lookup**, **Learned Router**, and **LLM Evidence Synthesis**) can be merged cleanly:
+The application starts with one command, `docker compose up --build`. The website is then at `http://localhost:3000` and the API at `http://localhost:8000`.
 
-1. **One audience for the default interface:** The main `/` screen is built for a person with a photo—not a developer. Model run names, latencies, raw softmax decimals, unconfigured stage statuses, and JSON payloads live in a toggleable **Details** drawer (designed for the TF review and debugging) rather than cluttering the product view.
-2. **Evidence-shaped answers keyed off `final`:** Rather than printing a single top-1 label regardless of certainty, `FinalResult` carries structured identity fields (`aircraft_type`, `variant`, `family`, `manufacturer`, `decided_by`, `answer_kind`) and chooses between three honest output shapes:
-   - **Confident variant** (`variant`): specific model when confidence clears threshold or is verified by registry/LLM.
-   - **Confident family, unsure variant** (`family`): e.g., *"Airbus A320 family — closest visual match is A318; could also be A319 or A320"*, turning narrow fuselage-length uncertainty into an accurate, useful answer.
-   - **Uncertain** (`uncertain`): *"Not sure what aircraft this is"*, explaining that the image may not show an aircraft, the plane may be small in the frame, or it may be a post-2013 type (such as Boeing 787 or Airbus A350) outside the 100-class FGVC model.
-3. **Zero-friction merge architecture for OCR, Registry, Router & LLM:**
-   - Pipeline singleton built once in FastAPI `lifespan` (`get_pipeline()`) instead of per request.
-   - Inference dispatched off the asyncio event loop via `asyncio.to_thread` so CPU PyTorch never stalls `/health`.
-   - `VisionStage` and `OcrStage` execute concurrently via `ThreadPoolExecutor` once OCR is configured.
-   - Every stage receives one shared `PipelineContext` holding untouched original image bytes (for OCR) plus optional normalized crop coordinates (cropped server-side only for ViT).
-   - Outcome (`status`: `ok | no_match | skipped | not_configured | stub | error`) is cleanly separated from mechanism (`final.method`, `final.decided_by`).
+## 2. User Interface
 
----
+### 2.1 From wireframe to application
 
-## 2. User Interface Evolution, Wireframes & User Flows
+The Milestone 2 wireframe ([`docs/app_wireframe.md`](../app_wireframe.md)) set the flow the app still follows: upload a photo, see one final answer, then see the evidence behind it.
 
-### 2.1 Evolution Across Milestones (MS1 → MS4)
+```text
++--------------------------------------------------+
+|  FINAL ANSWER:  Boeing 737-800                   |
+|  ViT prediction and registry lookup agree.       |
+|                                                  |
+|  +-------------+ +-------------+ +-------------+ |
+|  | Vision (ViT)| | OCR         | | Registry    | |
+|  | 737-800 87% | | N12345      | | 737-800 ✓   | |
+|  +-------------+ +-------------+ +-------------+ |
++--------------------------------------------------+
+```
 
-- **Milestone 1 (Proposal):** Defined the core concept of combining visual classification with tail-number OCR, airframe registry lookup, and evidence synthesis to disambiguate visually similar variants.
-- **Milestone 2 (Skeleton):** Implemented the ASCII wireframe in [`docs/app_wireframe.md`](../app_wireframe.md) and a single static HTML page served by FastAPI returning stub JSON ([`docs/milestone2/app_screenshot.png`](../milestone2/app_screenshot.png)).
-- **Milestone 3 (Cloud Run):** Connected the trained ViT-S/16 (`384 px`) to `/predict` ([`docs/milestone3/web_ui_707.png`](../milestone3/web_ui_707.png)), surfacing real-world UX issues: unconnected OCR/Registry displayed misleading `"Not readable"` / `"Not found"` cards, and closed-set OOD images (e.g., a car in [`docs/milestone3/web_ui_car.png`](../milestone3/web_ui_car.png)) produced `"Cessna Cessna 525 (8%)"` with a duplicate manufacturer prefix and no uncertainty handling.
-- **Milestone 4 (Full-Stack Application):** Separated `src/frontend/` into its own React/Nginx container (`:3000`) with a balanced photo-first layout, self-hosted **IBM Plex Sans & IBM Plex Mono** on a warm archival-paper (`#F6F5F1`) and aviation-navy (`#0F4C81`) visual system, auto-run on upload/sample click, a **3-outcome CC0 sample tour** (*Exact match*, *Family only*, *Outside the model*), a single locked **1:1 square** adjustable frame on the photo (thin outline with zero dimming on confident answers; light dimming only while dragging or when unsure; optional `Focus map` checkbox), a deduplicated Seek-inspired `Manufacturer / Family / Variant` depth meter marking each step's source (`photo`, `demo data`, or `both`), to-scale fuselage-length SVG bars with door & overwing exit ticks placed beneath the photo on family answers, one unified tap-to-confirm candidate list (`Confirm` + `None of these` combobox), an optional **"Know the registration?"** field backed by **explicitly disclosed demo data** (`sample_registry.json`, 7 sample airframes, `/health.stages.registry = "stub"`) that demonstrates corroboration, out-of-model override, and **explicit conflict detection** (`Photo and registration disagree`), dedicated **Aircraft Profile** drawers, a toggleable `Details` drawer, 197-class `Supported aircraft` catalog, local versioned History, and the migrated `/contribute` portal.
+| Milestone | Interface | What changed |
+|---|---|---|
+| 2 | ![Milestone 2 page](../milestone2/app_screenshot.png) | One static page with sample answers |
+| 3 | ![Milestone 3 page](../milestone3/web_ui_707.png) | The trained ViT answers, deployed on Cloud Run |
+| 4 | ![Milestone 4 landing page](screenshots/identify_landing.png) | A separate React application; OCR, registry and LLM all live |
 
-### 2.2 Live Milestone 4 Screenshots
+### 2.2 Main user flow: identify an aircraft
 
-Captured from `http://localhost:3000` backed by the live MS3 ViT (`vit-s16-384-box-strong-e30`) via `docker compose up --build`:
+1. The user drops, chooses, pastes or takes a photo. Identification starts by itself.
+2. Evidence cards fill in one by one as each step finishes, so the wait is never blank.
+3. The answer appears with its reason and the source of each part (photo or registry).
+4. The user can confirm the answer or pick the right aircraft, which is saved as feedback.
+5. A confident answer unlocks that aircraft's trading card in the Hangar.
 
-| View | Capture |
+**The registry corrects the photo model.** The ViT's first guess is an A330-200. The registration PH-TFA is read and looked up, and the final answer is the correct 737-800.
+
+![Identification decided by the registry](screenshots/identify_registry.png)
+
+**No readable registration.** The answer comes from the photo, and a new card is unlocked.
+
+![Identification from the photo alone](screenshots/identify_photo.png)
+
+### 2.3 Second user flow: beat the model
+
+1. The user sees a photo and four possible aircraft, and picks one.
+2. The page shows the right answer, and how AeroID did: its guess from the photo alone, the registration it read, and its final answer.
+3. After five photos, the page shows the final score for both sides.
+
+![A question in the Play game](screenshots/play_question.png)
+
+![The answer, with AeroID's evidence](screenshots/play_reveal.png)
+
+The photos are fixed, so AeroID's answers were recorded once from the live application (`src/frontend/play-photos/record.py`). The game is instant, works without model weights, and makes no LLM calls. The 14 published photos are CC0 from Wikimedia Commons. For a demonstration on our own machine, the game can instead use a random sample of the dataset's test photos (`sample_dataset.py`). Those are licensed for research only, so they are kept out of git and out of every deployment.
+
+### 2.4 Other pages
+
+| Page | Purpose |
 |---|---|
-| Identify Landing / 3-Outcome Sample Tour (`/`) | ![Identify Empty](screenshots/ms4_identify_empty.png) |
-| Outcome 1 — **Exact match** (`Airbus A380`, 95%, clean undimmed photo, deduplicated `Airbus / A380`) | ![Identify Exact](screenshots/ms4_identify_exact.png) |
-| Outcome 2 — **Family only** (`Airbus A320 family`, square frame + to-scale bars below photo + single `Confirm` list + above-the-fold registration box) | ![Identify Live](screenshots/ms4_identify_live.png) |
-| Outcome 3 — **Outside the model** (Post-2013 Boeing 787-8 abstaining honestly) | ![Identify Uncertain](screenshots/ms4_identify_uncertain.png) |
-| **Demo Registry Override** (Entering `PH-TFK` → `Demo data` badge, `Matched from demo data`, `Confirm Boeing 787-8`, `Not in the 100-class model`) | ![Registry Override](screenshots/ms4_registry_override.png) |
-| **Conflict Reconciliation** (Entering `G-EUPT` / Airbus A319 on the Boeing 787 photo → explicit `Photo and registration disagree` state) | ![Conflict State](screenshots/ms4_conflict.png) |
-| **Aircraft Profile Drawer** (`About the Airbus A320 family →`, scaled variants & catalog links) | ![Aircraft Type Drawer](screenshots/ms4_type_drawer.png) |
-| Toggleable Technical **Details** Drawer (kept frame %, 12-layer CLS rollout, 5 stages, raw softmax, JSON) | ![Details Drawer](screenshots/ms4_details_drawer.png) |
-| **Supported aircraft** Catalog Drawer (`100` recognized vs. `97` collecting) | ![Catalog Drawer](screenshots/ms4_catalog_drawer.png) |
-| Migrated **Contribute** Portal (`/contribute`) | ![Contribute Portal](screenshots/ms4_contribute.png) |
+| **Hangar** (`/hangar`) | The user's collection of 17 aircraft trading cards, kept in the browser |
+| **Contribute** (`/contribute`) | The team uploads labelled photos for the next training dataset; needs a passcode |
+| **Supported aircraft** | Searchable list of 197 types: 100 the model knows and 97 being collected |
+| **History** | The last identifications on this device |
+| **Details** | Model name, time per step and raw scores, for debugging and review |
+| **Gallery** and **Ask** | Planned; they show a "coming soon" page |
 
-### 2.3 Primary & Secondary User Flows
+![Hangar](screenshots/hangar.png)
 
-1. **Identify an aircraft (`/`):** Drop, browse, paste (`Cmd/Ctrl+V`), or pick one of the three outcome samples → identification runs automatically (`POST /api/predict`) → the photo stays hero on the left with a locked 1:1 square frame showing where the model looked (undimmed thin outline on confident matches; light dim while dragging or unsure; optional `Focus map` checkbox) and, on family answers, a to-scale fuselage-length comparison directly below the photo. The right column presents the headline, deduplicated `Manufacturer / Family / Variant` depth meter with explicit source attribution, an above-the-fold **"Know the registration?"** field (backed by 7 clearly labelled demo airframes in Milestone 4, demonstrating corroboration, out-of-model lookup, and conflict detection before live OpenSky/FAA lookup lands in Milestone 5), and a single `Visual matches` list with 1-click `Confirm` or `None of these` search (`POST /api/feedback`).
-2. **Contribute labelled photos (`/contribute`):** Team member enters shared passcode → selects name → drops batch of up to 30 MB originals → enters tail registration (auto-normalized via `GET /api/contribute/registration`) and aircraft variant (searchable combobox with ICAO aliases & Boeing/Airbus subcode stripping) → uploads untouched originals to `aeroid_2026`.
-
----
+![Technical details](screenshots/details_drawer.png)
 
 ## 3. Solution Architecture
 
 ```mermaid
-flowchart LR
-    Browser["User Browser (Desktop / Showcase QR Phone)"]
-
-    subgraph AppStack["Online App Stack (docker compose up --build)"]
-        FE["src/frontend (Nginx 1.27 + React 19 :3000)"]
-        API["src/app (FastAPI + Uvicorn :8000)"]
-        FE -- "Reverse proxy /api/*" --> API
+flowchart TB
+    U["User's browser"] --> FE["Frontend container<br/>React + Nginx, port 3000"]
+    FE -- "/api/*" --> API["Backend container<br/>FastAPI, port 8000"]
+    subgraph P["Identification pipeline (inside the backend)"]
+        V["Vision: ViT"]
+        O["OCR: RapidOCR"]
+        R["Registry: OpenSky snapshot"]
+        S["Verdict: LLM or rules"]
+        V --> R
+        O --> R
+        R --> S
     end
-
-    subgraph Pipeline["Singleton AeroIdPipeline (src/app/pipeline)"]
-        VIT["VisionStage (ViT-S/16 384 - Active)"]
-        OCR["OcrStage (Parallel w/ ViT - Planned)"]
-        REG["RegistryStage (Skipped if no reg - Planned)"]
-        RTR["RouterStage (Accept vs Escalate - Planned)"]
-        SYN["SynthesisStage (Deterministic / LLM - Active)"]
-        VIT --> REG
-        OCR --> REG
-        REG --> RTR --> SYN
+    API --> P
+    S -. "Cloud Run only" .-> G["Gemini on Vertex AI"]
+    subgraph T["Offline: data and training"]
+        D["Data pipeline"] --> M["Training on Vertex AI"]
     end
-
-    subgraph External["Planned External Data & LLM Services"]
-        REGDB["Airframe Registry (OpenSky Global + FAA US Cache)"]
-        LLM["LLM API (Gemini / OpenAI, Rate-Limited + Cached)"]
-    end
-
-    subgraph Offline["Offline ML & Data (profiles: pipeline / Vertex AI)"]
-        DP["src/data_pipeline"]
-        MD["src/model + Vertex AI + W&B"]
-        STORE["Storage (./data or gs://ac215-aeroid-data)"]
-        DP --> STORE
-        STORE --> MD
-        MD --> STORE
-    end
-
-    Browser -- "HTTP :3000" --> FE
-    API --> Pipeline
-    REG -. "Lookup" .-> REGDB
-    SYN -. "On router escalate" .-> LLM
-    STORE -. "Weights at startup" .-> API
-    API -. "Contribute & Feedback writes" .-> STORE
+    M -- "model weights" --> V
+    API -- "contributed photos" --> D
 ```
 
-### Container Packaging Tradeoff (MS4 → MS5 Kubernetes)
+The same code runs in two ways:
 
-Currently `src/app` packages FastAPI + CPU PyTorch in one container (~1.5 GB). Adding a heavy OCR runtime (e.g., PaddleOCR / EasyOCR + OpenCV system libraries) will roughly double image size and memory footprint. For Milestone 5 Kubernetes deployment, we will decide between:
-- **Separate `ocr` microservice** (preferred if OCR requires distinct native libs or independent scaling from ViT), called over internal K8s ClusterIP inside `OcrStage.run(ctx)`, or
-- **Same container / hosted Vision OCR API** if latency and memory fit within a single pod budget.
-
-Because `OcrStage` sits behind a clean Python `Protocol`, switching between in-process and remote HTTP OCR requires changing only that adapter.
-
----
+| | Local (Docker Compose) | Cloud Run |
+|---|---|---|
+| Containers | Two: `frontend` and `app` | One: the backend also serves the built pages |
+| Model weights | From `data/runs/`, or sample answers if there are none | From Cloud Storage |
+| OCR and registry | On when model weights are present | On |
+| Final answer | Rules | LLM, with rules as the fallback |
 
 ## 4. Technical Architecture
 
-| Layer | Technologies | Notes & Design Choices |
+| Layer | Technology | Why |
 |---|---|---|
-| **Frontend** | React 19, TypeScript 5.8 (strict), Vite 6, Tailwind CSS v4 | Self-hosted `@fontsource/ibm-plex-sans` & `ibm-plex-mono` (zero CDN dependency for booth Wi-Fi); archival paper (`#F6F5F1`) & aviation navy (`#0F4C81`); body ≥ 15 px; canvas attention rollout overlay; 16-family spotter guide; Escape/focus-managed drawers; versioned `aeroid_history_v2` checking `schema_version === 2`. |
-| **Web Proxy** | `node:22-alpine` → `nginx:1.27-alpine` (`:3000`) | SPA fallback (`try_files`) for `/contribute`, `/api/*` proxy → `http://app:8000/*`, `client_max_body_size 35m` for 30 MB camera originals. |
-| **Backend API** | Python 3.11, FastAPI, Uvicorn, Pydantic v2 (`:8000`) | Pipeline singleton built once in `lifespan`; inference executed via `asyncio.to_thread` so CPU PyTorch never blocks `/health`; backend `taxonomy.resolve_aircraft_type()` handles Boeing/Airbus subcodes (`A320-214 → A320`, `737-8AS → 737-800`). |
-| **Inference & Feedback** | PyTorch CPU + `timm` (`ViT-S/16 384`), JSONL feedback store | Server-side crop applied only to ViT input while preserving original bytes for OCR; `POST /feedback` records user verdicts linked by `request_id`. |
-| **Registry & LLM (Planned)** | OpenSky + FAA N-number registry cache; LLM API via router | International tail prefixes (`PH-`, `F-`, `G-`) require global coverage (OpenSky / ADS-B Exchange) alongside FAA US data; public LLM endpoints require SHA-256 image-hash caching and per-IP rate limiting before showcase launch. |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4 | Typed components; fonts are bundled, so it works on any network |
+| Web server | Nginx 1.27 | Serves the pages and forwards `/api/*`, so the browser talks to one address |
+| Backend | Python 3.11, FastAPI, Pydantic | Checked requests and responses, with automatic API documentation |
+| Vision | PyTorch, timm, ViT-S/16 at 384 px | 70.9% mean per-class accuracy on the validation set |
+| OCR | RapidOCR on ONNX Runtime | Runs on a CPU, no key or cost; read 80.7% of 150 legible registrations exactly |
+| Registry | Snapshot of the OpenSky aircraft database | Covers registrations worldwide, with no network call |
+| LLM | Gemini (`gemini-3.5-flash-lite`) on Vertex AI | Sees the photo and all the evidence; limited to 500 calls a day per instance |
+| Training | Vertex AI, Weights & Biases | Repeatable runs on versioned data |
 
----
+**Design patterns**
 
-## 5. End-to-End Data Flow
+- **Replaceable steps.** Each pipeline step follows a small Python interface (`Protocol`), so one can be changed without touching the others. A router step is defined but not in use.
+- **Safe failure.** If OCR, the registry or the LLM fails, the pipeline continues with the evidence it has.
+- **One model in memory.** The pipeline is built once at startup. Predictions run in a worker thread, so the server keeps responding.
+- **Progress as it happens.** `/predict/stream` sends each step's result as soon as it is ready.
+
+## 5. Data Flow
 
 ```mermaid
 flowchart TD
-    RAW["FGVC-Aircraft Archive (2.75 GB)"] --> ING["Ingest & MD5 Check (INGEST.json)"]
-    ING --> PRE["Preprocess (20px Banner Crop, 320px, Manifest + Version Hash)"]
-    PRE --> TRN["Vertex AI Training (ViT-S/16 384px, BoxCrop +10%, W&B)"]
-    TRN --> ART["Versioned Artifacts: best.pt, args.json, classes.json"]
-    ART --> LOAD["FastAPI Lifespan: Build Singleton Pipeline"]
-
-    USR["User Photo (Original Bytes) + Optional Normalized Crop Coords"] --> FE["React Frontend (:3000)"]
-    FE -- "POST /api/predict" --> VAL["FastAPI Validation + asyncio.to_thread"]
-    VAL --> VIT["VisionStage (Server Crop -> ViT Softmax -> Top-5 + Family Rollup)"]
-    VAL --> OCR["OcrStage (Full Original Pixels, Parallel w/ ViT)"]
-    VIT --> REG["RegistryStage (Skipped if no reg -> Taxonomy Subcode Map)"]
-    OCR --> REG
-    REG --> RTR["RouterStage (Auto-Accept vs LLM Escalate)"]
-    RTR --> SYN["SynthesisStage -> Self-Contained FinalResult"]
-    SYN -- "PredictResponse v2 + request_id" --> FE
-    FE -- "Optional POST /api/feedback" --> FB["data/feedback/feedback.jsonl + JSON Logs"]
-
-    SPOT["Team Contributor"] --> CUI["/contribute Portal"]
-    CUI -- "POST /api/contribute" --> STORE["UploadStore (aeroid_2026/uploads/)"]
-    STORE -- "make convert-2026" --> PRE
+    A["FGVC-Aircraft archive"] --> B["Ingest: check the MD5"]
+    B --> C["Preprocess: crop banner, resize,<br/>write manifest and dataset version"]
+    C --> D["Train the ViT on Vertex AI"]
+    D --> E["Saved model: weights, classes, settings"]
+    E --> F["Backend loads the model at startup"]
+    P["User's photo"] --> W["Frontend"]
+    W -- "POST /api/predict/stream" --> F
+    F --> V["ViT guesses"]
+    F --> O["OCR reads the registration"]
+    V --> R["Registry lookup"]
+    O --> R
+    R --> L["LLM or rules choose the answer"]
+    L --> W
+    W -- "POST /api/feedback" --> FB["Saved feedback"]
 ```
 
----
-
-## 6. Runtime Sequence Diagrams
-
-### 6.1 Primary Flow: Identify an Aircraft (`POST /api/predict`)
+## 6. Sequence Diagram: Identify an Aircraft
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant SPA as React Frontend (:3000)
-    participant API as FastAPI Backend (:8000)
-    participant Pipe as AeroIdPipeline (ThreadPool)
-
-    User->>SPA: Drop/paste photo or click sample (optional adjustable crop)
-    SPA->>API: POST /api/predict (original file + optional crop_x/y/w/h)
-    API->>API: Validate MIME, <=10 MB, parse CropBox
-    API->>Pipe: asyncio.to_thread(pipeline.run, ctx)
-    par Vision & OCR
-        Pipe->>Pipe: VisionStage: server crop -> ViT-S/16 softmax -> Top-5 & family rollup
+    participant FE as Frontend
+    participant API as FastAPI
+    participant Pipe as Pipeline
+    participant LLM as Gemini
+    User->>FE: Choose a photo
+    FE->>API: POST /api/predict/stream
+    API->>API: Check file type and size
+    API->>Pipe: Run in a worker thread
+    par At the same time
+        Pipe->>Pipe: ViT guesses the variant
     and
-        Pipe->>Pipe: OcrStage: full original pixels (not_configured -> skipped overhead)
+        Pipe->>Pipe: OCR reads the registration
     end
-    Pipe->>Pipe: RegistryStage (skipped if no reg) -> RouterStage -> SynthesisStage
-    Pipe-->>API: PredictResponse v2 (schema_version=2, request_id, final)
-    API->>API: Log structured JSON line to stdout
-    API-->>SPA: 200 OK JSON
-    SPA-->>User: Render photo (+ OCR box if present), final headline, visual matches & feedback
+    Pipe-->>FE: Vision and OCR results, as each is ready
+    Pipe->>Pipe: Look up the registration
+    Pipe-->>FE: Registry result
+    Pipe->>LLM: Photo and evidence
+    LLM-->>Pipe: Type, confidence and reason
+    Note over Pipe,LLM: Rules decide if the LLM is off or fails
+    Pipe-->>FE: Final answer
+    FE-->>User: Answer, evidence and trading card
 ```
 
-### 6.2 Secondary Flow: Contribute Labelled Photo (`POST /api/contribute`)
+## 7. API Contract
 
-```mermaid
-sequenceDiagram
-    actor Spotter
-    participant SPA as Contribute View (/contribute)
-    participant API as FastAPI (/api/contribute/*)
-    participant Store as UploadStore (./data or GCS)
+Interactive documentation is at `http://localhost:8000/docs`. Through the website, every path starts with `/api`.
 
-    Spotter->>SPA: Enter passcode -> pick contributor name
-    SPA->>API: GET /contribute/names & /contribute/registrations
-    API-->>SPA: Contributor list + known tail-to-variant map
-    Spotter->>SPA: Drop originals, type tail registration & select variant
-    SPA->>API: GET /contribute/registration?value=g+eupt
-    API-->>SPA: {"registration": "G-EUPT", "recognised": true}
-    Spotter->>SPA: Click Upload
-    SPA->>API: POST /contribute (multipart + passcode/name headers)
-    API->>Store: Save original image + SHA-256 JSON label record
-    API-->>SPA: 200 OK {"image_id", "duplicate", "warnings"}
-```
+| Method | Path | Request | Response |
+|---|---|---|---|
+| GET | `/health` | | Model name, status of each step, confidence thresholds |
+| GET | `/catalog` | | All 197 aircraft types, and whether the model knows each |
+| POST | `/predict` | `file` (JPEG, PNG or WebP, up to 10 MB); optional crop and registration | `vit`, `ocr`, `registry`, `router`, `final` |
+| POST | `/predict/stream` | `file` | One JSON line per step, then the same response as `/predict` |
+| GET | `/play/rounds`, `/play/photos/{name}` | | Dataset photos for the game; empty unless this machine has them |
+| POST | `/feedback` | Request ID, `correct` or `wrong`, and optionally the right variant | `recorded` |
+| GET | `/contribute/config` | | Upload limit and aircraft types |
+| GET | `/contribute/registration` | `value` | The registration in standard form |
+| GET | `/contribute/names`, `/contribute/registrations` | Passcode | Contributors; known registrations |
+| POST | `/contribute` | Passcode, name, photo (up to 30 MB) and labels | Image ID and any warnings |
 
----
+Rejected uploads return a clear message with status 400 (unreadable), 413 (too large), 415 (wrong file type) or 422 (invalid fields).
 
-## 7. API Contract Summary
-
-OpenAPI schema is served live at `http://localhost:8000/docs` (`/openapi.json` can be exported to generate or validate TypeScript types in CI).
-
-| Method | Path | Auth | Request / Key Response Fields | Errors |
-|---|---|---|---|---|
-| `GET` | `/` | Public | Service metadata (`service`, `version`, `docs`, `health`, `catalog`) | — |
-| `GET` | `/health` | Public | `model`, `is_stub`, `img_size`, `num_classes`, thresholds, `stages.{vit,ocr,registry,router,synthesis}` | — |
-| `GET` | `/catalog` | Public | `total_classes` (197), `supported_count` (100), `upcoming_count` (97), `manufacturers[]`, `classes[]` | — |
-| `POST` | `/predict` | Public | `file` (JPEG/PNG/WebP ≤10 MB), optional `crop_x/y/w/h`, `?top_k=5` → `PredictResponse` v2 (`schema_version`, `request_id`, `crop_applied`, `vit`, `ocr`, `registry`, `router`, `final`) | `400`, `413`, `415`, `422` |
-| `POST` | `/feedback` | Public | JSON `{request_id, verdict, predicted_type, correct_variant, note}` → `{"status": "recorded"}` | `422` |
-| `GET` | `/contribute/config` | Public | `max_upload_mb` (30), `other`, `classes[]` | — |
-| `GET` | `/contribute/registration` | Public | `?value=` → normalized registration & `recognised` flag | `422` |
-| `GET` | `/contribute/names`, `/registrations` | Passcode | `X-Contribute-Passcode` header | `401` |
-| `POST` | `/contribute` | Passcode + Name | Multipart original ≤30 MB + labels → `image_id`, `duplicate`, `warnings[]` | `400`, `401`, `403`, `409`, `413`, `415`, `422` |
-
----
-
-## 8. Code Organization, Known Limitations & Roadmap
+## 8. Code Organization
 
 ```text
-AC215_AeroID/
-├── docker-compose.yml       # Default: app (:8000) + frontend (:3000); ML under profiles: [pipeline]
-├── .env.example             # Thresholds + optional GCS URIs + future OCR/Registry/LLM env slots
-├── Makefile                 # make up, test-app, lint-app, check-frontend, test-pipeline
-├── docs/milestone4/         # DESIGN.md, AeroID_Application_Design_Document.pdf, live screenshots
-├── src/
-│   ├── frontend/            # React 19 + Vite + TS + Tailwind + Nginx (:3000)
-│   ├── app/                 # FastAPI backend (:8000): api.py, model.py, feedback.py, pipeline/, tests/
-│   ├── data_pipeline/       # Ingest, preprocess, convert-2026
-│   └── model/               # ViT training & evaluation
-└── vertex/                  # Vertex AI custom job YAML + KFP v2 pipeline
+src/frontend/        React application (container 1)
+  src/components/    one folder per page: identify, hangar, play, contribute...
+  src/api/           the only code that calls the backend
+  src/data/          trading cards, game rounds, family guides
+src/app/             FastAPI backend (container 2)
+  api.py             routes
+  pipeline/          the identification steps and their order
+  model.py, ocr.py, registration_types.py, llm.py    one file per tool
+  tests/             backend tests
+src/data_pipeline/   ingest and preprocess the dataset
+src/model/           training and evaluation
+vertex/              Vertex AI training job and pipeline
+.github/workflows/   continuous integration
 ```
 
-### Verified Local Checks (Ready for Objectives 3–4 GitHub Actions CI)
+### Tests
 
-- **Backend (`src/app`):** `make test-app` (**81 passed** covering API v2, `model_view_box`, real ViT attention rollout, server crop, optional `user_registration` + `DemoRegistryStage` (`stub` / `is_demo`), explicit `conflict` reconciliation, 3 visual answer shapes, registry agreement/override, `skipped` status, fault isolation, feedback, contribute) and `make lint-app` (`ruff check`, 0 errors).
-- **Frontend (`src/frontend`):** `make check-frontend` (`tsc --noEmit`, `eslint .`, `vitest run` **8 behavioral tests**, `vite build`, 0 errors).
-- **Data / Vertex (`src/data_pipeline`, `vertex/`):** `make test-pipeline` (**48 passed**: 32 data-pipeline + 16 vertex tests; `ruff check`, 0 errors).
-- **Compose (`docker compose up --build`):** Single-command startup verified with live ViT-S/16 (`384 px`) and zero-config Stub Mode fallback.
+| Part | Tests | Run in CI |
+|---|---|---|
+| Backend | 153 (93% coverage) | Yes |
+| Frontend | 24 | Yes |
+| Whole application in Docker | Upload a photo through the website | Yes |
+| Data pipeline and Vertex pipeline | 48 | Not yet; run with `make test-pipeline` |
 
-### Known Limitations & Open Engineering Items
+## 9. Known Limitations
 
-1. **Center-crop length cutoff on side-on photos:** Our MS3 model (`eval_mode="crop"`, `Resize(439) + CenterCrop(384)`) trims the nose and tail on wide side-profile uploads, which is the primary cue separating fuselage-length variants (`A318/A319/A320/A321`, `737-700/800/900`). Next modeling iteration: evaluate and retrain with pad-to-square (letterbox) preprocessing and measure served-path accuracy on uncropped field photos.
-2. **Probability calibration:** Current thresholds (`0.35 / 0.50 / 0.65`) operate on raw ViT softmax outputs. Before finalizing router escalation cutoffs, we will fit temperature scaling on the FGVC validation split.
-3. **Privacy, EXIF & public abuse controls:** Identify uploads are processed in memory and discarded; contributed originals currently retain EXIF capture timestamps (GPS tags should be stripped before any public dataset export). Before exposing an LLM-backed `/predict` at the Dec 14 showcase, add per-IP rate limiting and SHA-256 image-hash response caching.
-4. **TypeScript ↔ OpenAPI sync:** `src/frontend/src/api/types.ts` currently mirrors `pipeline/schemas.py` manually; CI in Objectives 3–4 should validate or generate `types.ts` directly from FastAPI's `/openapi.json`.
-5. **Streaming progress for multi-stage latency:** Once OCR, network registry lookup, and LLM synthesis run sequentially/in parallel, `/predict` should add an SSE/NDJSON streaming mode (or staged progress endpoint) so users see ViT results in ~400 ms while slower tools complete.
+1. **The photo model does much worse on photos from outside its dataset.** On a random 300 validation photos, the deployed code scores 67% on full photos and 65% on photos cropped to the aircraft, close to the official 70.9%. On 40 random test photos, the ViT alone named 26 and the full pipeline 30. On the 14 photos in the Play game, from Wikimedia Commons, the ViT alone named 2 correctly and the full pipeline named 10 (extended-range and freighter versions counted as the same type). Shrinking those photos to the training resolution and cropping them by hand raised the ViT to 6 of 14. That is a small sample, so it is a lead, not a conclusion.
+2. **LLM answers can vary.** The same photo can get a different variant on a second try, mostly when no registration can be read.
+3. **A misread registration can mislead.** In one Play photo, PH-AOI was read as PH-AQI, which belongs to a different aircraft.
+4. **Confidence thresholds are not calibrated.** They were chosen by hand on the raw ViT scores.
+5. **No limit per visitor.** The daily LLM cap protects the cost, but one visitor could use it up.
+
+## 10. Next: Milestone 5
+
+- Measure the photo model on the team's own photos, then test automatic cropping at the training resolution and retrain with more varied photos.
+- Add the data and Vertex pipeline tests to CI, and deploy automatically when code is merged.
+- Build the Gallery and Ask pages.

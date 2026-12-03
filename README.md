@@ -37,7 +37,7 @@ and flow can be tested immediately.
 
 | Area | What changed since MS3 | Where |
 |---|---|---|
-| **Application Design Document** | Solution & technical architecture, data flow & sequence diagrams, UI evolution, API v2 contract, code organization, and known limitations (Markdown + 9-page PDF) | [`docs/milestone4/DESIGN.md`](docs/milestone4/DESIGN.md), [`AeroID_Application_Design_Document.pdf`](docs/milestone4/AeroID_Application_Design_Document.pdf) |
+| **Application Design Document** | Solution & technical architecture, data flow & sequence diagrams, UI evolution, API v2 contract, code organization, and known limitations (Markdown + PDF) | [`docs/milestone4/DESIGN.md`](docs/milestone4/DESIGN.md), [`AeroID_Application_Design_Document.pdf`](docs/milestone4/AeroID_Application_Design_Document.pdf) |
 | **Dedicated Frontend Container** | React 19 + Vite + TypeScript + Tailwind CSS v4 (self-hosted IBM Plex Sans/Mono, archival paper & aviation navy palette, zero CDN dependencies), served via Nginx on `:3000` proxying `/api/*` → `app:8000`. Features auto-run uploads, a **3-outcome CC0 sample tour** (*Exact match*, *Family only*, *Outside the model*), a locked 1:1 square adjustable frame on the photo (undimmed on confident answers; optional `Focus map`), deduplicated `Manufacturer / Family / Variant` depth meter with source attribution, to-scale fuselage bars under the photo, one unified `Confirm` list, above-the-fold registration box backed by clearly labelled demo records + conflict state, **Aircraft Profile** drawers, toggleable **Details** drawer, migrated `/contribute`, Catalog, and History | [`src/frontend/`](src/frontend/README.md) |
 | **Modular Pluggable Pipeline** | Refactored `/predict` into a lifespan-cached 5-stage `AeroIdPipeline` (`Vision`, `OCR`, `Registry`, `Router`, `Synthesis`) using a unified `PipelineContext`, `asyncio.to_thread` non-blocking inference, concurrent ViT ‖ OCR execution, server-side crop, optional `user_registration` + `DemoRegistryStage` (`stub` / 7 sample records), explicit `conflict` reconciliation, exact `model_view_box` & 12-layer ViT attention rollout, backend subcode resolution (`A320-214 → A320`), self-contained `FinalResult`, `GET /catalog`, `POST /feedback`, and 81 pytest tests + `ruff` | [`src/app/`](src/app/README.md) |
 | **Single-Command Local Stack** | `docker compose up --build` starts `app` + `frontend` by default; `data-pipeline` and `model` moved to `profiles: [pipeline]` | [`docker-compose.yml`](docker-compose.yml), [`Makefile`](Makefile) |
@@ -365,6 +365,56 @@ Input/output schema, error codes and an example response are in
 [src/app/README.md](src/app/README.md#api). Tests: `cd src/app && uv run pytest` (11 tests, including the
 real-model path with a tiny checkpoint).
 
+## Testing and CI
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+on GitHub Actions. The run fails if any step fails.
+
+| Step | Tool | What it checks |
+|---|---|---|
+| Install | `uv sync --locked` | The exact versions in `src/app/uv.lock` |
+| Lint | `ruff check src tests` | Style errors and common bugs |
+| Tests | `pytest` | 153 tests in `src/app/tests/` (API, pipeline, OCR, LLM, contribute, site) |
+| Coverage gate | `pytest-cov --cov-fail-under=70` | At least 70% of `aeroid_app` is run by the tests (currently 93%) |
+| Frontend lint | `npm run lint` (ESLint) | Style errors and common bugs in `src/frontend` |
+| Frontend tests | `npm test` (Vitest) | 24 tests in `src/frontend/src/test/` |
+| Frontend build | `npm run build` (TypeScript + Vite) | Type errors; the site builds for production (Node 22, as in the Dockerfile) |
+| System test | `docker compose up --build --wait` + `curl` | The full app starts with one command; a photo uploaded through the frontend (`:3000/api/predict`) gets an answer from the backend |
+
+### Testing strategy
+
+| Level | What it checks | Where |
+|---|---|---|
+| Unit | One function or stage on its own (OCR picking, LLM prompt and reply parsing, pipeline stages) | `src/app/tests/test_ocr.py`, `test_llm.py`, `test_pipeline.py` |
+| Integration | The real FastAPI app in-process via `TestClient`: endpoints, request validation, response shapes | `src/app/tests/test_api.py`, `test_contribute.py`, `test_site.py` |
+| Frontend | React components and pages render and behave correctly | `src/frontend/src/test/App.test.tsx` (Vitest) |
+| System (end-to-end) | The running containers: frontend on `:3000`, backend on `:8000`, a photo through `/api/predict` | `system` job in `.github/workflows/ci.yml` |
+
+The system test runs in stub mode (no model weights or cloud credentials in CI), so it checks the
+wiring of the whole app, not the model's accuracy.
+
+Run the same checks locally:
+
+```bash
+cd src/app
+uv sync --locked
+uv run --locked ruff check src tests
+uv run --locked --with pytest-cov pytest --cov=aeroid_app --cov-report=term --cov-fail-under=70
+```
+
+Frontend, locally (Node 22):
+
+```bash
+cd src/frontend
+npm ci
+npm run lint
+npm test
+npm run build
+```
+
+The backend and frontend run as two parallel CI jobs. The data/model pipeline packages are
+tested separately and are not yet part of CI.
+
 ## Data Versioning
 
 Data never enters git; the pipeline records *which* data each artifact came from instead:
@@ -408,7 +458,7 @@ AC215_AeroID/
 │   ├── app_wireframe.md      # MS2 app wireframe and request flow
 │   ├── milestone2/           # experiment log, run artifacts, screenshots
 │   ├── milestone3/           # MS3 evidence: screenshots, pipeline_run.json
-│   └── milestone4/           # Deliverable 1: DESIGN.md, 9-page PDF, live screenshots
+│   └── milestone4/           # Deliverable 1: DESIGN.md, PDF, live screenshots
 ├── notebooks/
 │   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
 │   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)

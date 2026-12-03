@@ -1,0 +1,286 @@
+{
+  "model": "vit-s16-384-box-strong-e30",
+  "recorded": "2026-12-03",
+  "rounds": [
+    {
+      "photo": "01.jpg",
+      "variant": "A380",
+      "answer": "Airbus A380",
+      "others": [
+        "Boeing 747-400",
+        "Airbus A340-600",
+        "Boeing 777-300"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:A6-EDP_Emirates_Airbus_A380-861_taxiing_at_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic11.JPG",
+      "aeroid": {
+        "answer": "Airbus A380",
+        "correct": true,
+        "photoGuess": "Airbus A380",
+        "photoConfidence": 0.9537,
+        "registration": null,
+        "registryType": null
+      }
+    },
+    {
+      "photo": "02.jpg",
+      "variant": "737-800",
+      "answer": "Boeing 737-800",
+      "others": [
+        "Boeing 737-700",
+        "Airbus A320",
+        "Boeing 757-200"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-TFA_ArkeFly_Boeing_737-8K5(WL)_-_cn_35100_taxiing,_25august2013_pic-001.JPG",
+      "aeroid": {
+        "answer": "Boeing 737-800",
+        "correct": true,
+        "photoGuess": "Airbus A330-200",
+        "photoConfidence": 0.4137,
+        "registration": "PH-TFA",
+        "registryType": "737-800"
+      }
+    },
+    {
+      "photo": "03.jpg",
+      "variant": "A320",
+      "answer": "Airbus A320",
+      "others": [
+        "Airbus A319",
+        "Airbus A321",
+        "Boeing 737-800"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:F-HEPG_Air_France_Airbus_A320-214(WL)_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_11june2014,_pic-1.JPG",
+      "aeroid": {
+        "answer": "Airbus A320neo",
+        "correct": false,
+        "photoGuess": "Embraer E-195",
+        "photoConfidence": 0.2126,
+        "registration": null,
+        "registryType": null
+      }
+    },
+    {
+      "photo": "04.jpg",
+      "variant": "747-400",
+      "answer": "Boeing 747-400",
+      "others": [
+        "Boeing 747-200",
+        "Airbus A380",
+        "Airbus A340-300"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-BFK_KLM_Boeing_747-400_taxiing_at_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic-4.JPG",
+      "aeroid": {
+        "answer": "Boeing 747-400F",
+        "correct": true,
+        "photoGuess": "McDonnell Douglas DC-10",
+        "photoConfidence": 0.354,
+        "registration": "PH-BFK",
+        "registryType": "747-400F"
+      }
+    },
+    {
+      "photo": "05.jpg",
+      "variant": "Fokker 100",
+      "answer": "Fokker 100",
+      "others": [
+        "McDonnell Douglas MD-80",
+        "Bombardier CRJ-900",
+        "Douglas DC-9-30"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:CS-TPB_PGA_Portugalia_Fokker_100_take-off_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_16may2014.JPG",
+      "aeroid": {
+        "answer": "Fokker 100",
+        "correct": true,
+        "photoGuess": "Boeing 737-800",
+        "photoConfidence": 0.1755,
+        "registration": "CS-TPB",
+        "registryType": "Fokker 100"
+      }
+    },
+    {
+      "photo": "06.jpg",
+      "variant": "757-200",
+      "answer": "Boeing 757-200",
+      "others": [
+        "Boeing 767-300",
+        "Airbus A321",
+        "Boeing 737-900"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:TF-FIR,_landing_at_Schiphol_on_2Feb2014_pic32.JPG",
+      "aeroid": {
+        "answer": "Boeing 757-200",
+        "correct": true,
+        "photoGuess": "Airbus A310",
+        "photoConfidence": 0.1461,
+        "registration": null,
+        "registryType": null
+      }
+    },
+    {
+      "photo": "07.jpg",
+      "variant": "A330-200",
+      "answer": "Airbus A330-200",
+      "others": [
+        "Airbus A340-300",
+        "Boeing 767-300",
+        "Boeing 777-200"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-AOI_KLM_Airbus_A330-200_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic-2.JPG",
+      "aeroid": {
+        "answer": "Airbus A330-300",
+        "correct": false,
+        "photoGuess": "Boeing 747-400",
+        "photoConfidence": 0.1657,
+        "registration": "PH-AQI",
+        "registryType": "Gulfstream V"
+      }
+    },
+    {
+      "photo": "08.jpg",
+      "variant": "E-190",
+      "answer": "Embraer E-190",
+      "others": [
+        "Bombardier CRJ-900",
+        "Boeing 737-700",
+        "Airbus A319"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-EZD_KLM_Embraer_190_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014.JPG",
+      "aeroid": {
+        "answer": "Embraer E-190",
+        "correct": true,
+        "photoGuess": "Embraer E-190",
+        "photoConfidence": 0.222,
+        "registration": "PH-EZD",
+        "registryType": "E-190"
+      }
+    },
+    {
+      "photo": "09.jpg",
+      "variant": "777-200",
+      "answer": "Boeing 777-200",
+      "others": [
+        "Boeing 777-300",
+        "Boeing 767-300",
+        "Airbus A330-300"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-BQI_KLM_Royal_Dutch_Airlines_Boeing_777-206(ER)_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_11june2014,_pic-2.JPG",
+      "aeroid": {
+        "answer": "Boeing 777-300ER",
+        "correct": false,
+        "photoGuess": "Boeing 747-400",
+        "photoConfidence": 0.117,
+        "registration": null,
+        "registryType": null
+      }
+    },
+    {
+      "photo": "10.jpg",
+      "variant": "A319",
+      "answer": "Airbus A319",
+      "others": [
+        "Airbus A321",
+        "Boeing 737-700",
+        "Embraer E-190"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:OY-KBR_SAS_Scandinavian_Airlines_Airbus_A319-131,_landing_on_Schiphol,_pic-2.JPG",
+      "aeroid": {
+        "answer": "Airbus A319",
+        "correct": true,
+        "photoGuess": "Boeing 737-600",
+        "photoConfidence": 0.4515,
+        "registration": "OY-KBR",
+        "registryType": "A319"
+      }
+    },
+    {
+      "photo": "11.jpg",
+      "variant": "767-300",
+      "answer": "Boeing 767-300",
+      "others": [
+        "Boeing 757-200",
+        "Airbus A330-200",
+        "Boeing 777-200"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-OYE_Arkefly_Boeing_767-300_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic-3.JPG",
+      "aeroid": {
+        "answer": "Boeing 767-300ER",
+        "correct": true,
+        "photoGuess": "Boeing 777-300",
+        "photoConfidence": 0.2901,
+        "registration": "PH-OYE",
+        "registryType": null
+      }
+    },
+    {
+      "photo": "12.jpg",
+      "variant": "A340-300",
+      "answer": "Airbus A340-300",
+      "others": [
+        "Boeing 747-400",
+        "Airbus A380",
+        "Airbus A330-300"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PZ-TCP_Surinam_Airways_Airbus_A340-311_taxiing_at_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic-3.JPG",
+      "aeroid": {
+        "answer": "Airbus A340-600",
+        "correct": false,
+        "photoGuess": "Boeing 747-300",
+        "photoConfidence": 0.1036,
+        "registration": null,
+        "registryType": null
+      }
+    },
+    {
+      "photo": "13.jpg",
+      "variant": "A321",
+      "answer": "Airbus A321",
+      "others": [
+        "Airbus A319",
+        "Boeing 757-200",
+        "Boeing 737-900"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:D-AIDM_Lufthansa_Airbus_A321-231_taxiing_at_Schiphol_(AMS_-_EHAM),_The_Netherlands,_18may2014,_pic-2.JPG",
+      "aeroid": {
+        "answer": "Airbus A321",
+        "correct": true,
+        "photoGuess": "McDonnell Douglas DC-10",
+        "photoConfidence": 0.1102,
+        "registration": null,
+        "registryType": null
+      }
+    },
+    {
+      "photo": "14.jpg",
+      "variant": "A330-300",
+      "answer": "Airbus A330-300",
+      "others": [
+        "Airbus A340-300",
+        "Boeing 777-200",
+        "Boeing 767-300"
+      ],
+      "license": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:PH-AKB_KLM_Royal_Dutch_Airlines_Airbus_A330-303_takeoff_from_Schiphol_(AMS_-_EHAM),_The_Netherlands,_11june2014,_pic-2.JPG",
+      "aeroid": {
+        "answer": "Airbus A330-300",
+        "correct": true,
+        "photoGuess": "Airbus A330-200",
+        "photoConfidence": 0.5717,
+        "registration": "PH-AKB",
+        "registryType": "A330-300"
+      }
+    }
+  ]
+}

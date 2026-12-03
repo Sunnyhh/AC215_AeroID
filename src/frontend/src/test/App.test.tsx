@@ -8,6 +8,8 @@ import { FamilyScaleGuide } from '../components/identify/FamilyScaleGuide';
 import { TopBar } from '../components/layout/TopBar';
 import { ComingSoonPage } from '../components/soon/ComingSoonPage';
 import { HangarPage } from '../components/hangar/HangarPage';
+import { PlayPage } from '../components/play/PlayPage';
+import { PLAY_ROUNDS, ROUNDS_PER_GAME, newGame } from '../data/playRounds';
 import { CARDS, cardForVariant } from '../data/cards';
 import { cardEarnedBy } from '../hooks/useHangar';
 import { expandAircraftQuery, indexClasses, searchClasses } from '../lib/taxonomySearch';
@@ -515,5 +517,70 @@ describe('Hangar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show the Airbus A380 card' }));
     expect(screen.getByText('A6-EOK')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Flip card' })).toBeInTheDocument();
+  });
+});
+
+describe('Play', () => {
+  /** The round on screen, found by its photo. */
+  const currentRound = () => {
+    const src = screen.getByAltText('The aircraft to identify').getAttribute('src');
+    return PLAY_ROUNDS.find((round) => round.src === src)!;
+  };
+
+  it('every round has four different choices, a free photo and a recorded AeroID answer', () => {
+    expect(new Set(PLAY_ROUNDS.map((round) => round.photo)).size).toBe(PLAY_ROUNDS.length);
+    for (const round of PLAY_ROUNDS) {
+      expect(new Set([round.answer, ...round.others]).size).toBe(4);
+      expect(round.license).toBe('CC0');
+      expect(round.source).toMatch(/^https:\/\/commons\.wikimedia\.org\//);
+      expect(round.aeroid.answer).toBeTruthy();
+    }
+  });
+
+  it('deals different photos, each with the right answer among its choices', () => {
+    const game = newGame();
+    expect(new Set(game.map((round) => round.photo)).size).toBe(ROUNDS_PER_GAME);
+    for (const round of game) expect(round.choices).toContain(round.answer);
+  });
+
+  it('keeps AeroID\'s answer hidden until the visitor has picked, and then locks the choices', () => {
+    render(<PlayPage onGoIdentify={() => {}} />);
+    const round = currentRound();
+    expect(screen.queryByText('Final answer')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: round.others[0] }));
+    expect(screen.getByRole('status')).toHaveTextContent('Wrong');
+    expect(screen.getByRole('status')).toHaveTextContent(round.aeroid.answer);
+    expect(screen.getByRole('button', { name: round.answer })).toBeDisabled();
+  });
+
+  it('plays a whole game, scores both sides and starts again', () => {
+    const onGoIdentify = vi.fn();
+    render(<PlayPage onGoIdentify={onGoIdentify} />);
+    let aeroid = 0;
+    for (let i = 0; i < ROUNDS_PER_GAME; i += 1) {
+      const round = currentRound();
+      if (round.aeroid.correct) aeroid += 1;
+      fireEvent.click(screen.getByRole('button', { name: round.answer }));
+      fireEvent.click(screen.getByRole('button', { name: /Next photo|See the result/ }));
+    }
+    expect(screen.getByLabelText(`Score: you ${ROUNDS_PER_GAME}, AeroID ${aeroid}`)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      aeroid < ROUNDS_PER_GAME ? 'You beat the model' : "It's a draw",
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Identify your own photo' }));
+    expect(onGoIdentify).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    expect(screen.getByLabelText('Score: you 0, AeroID 0')).toBeInTheDocument();
+  });
+
+  it('plays with other photos when it is given them', () => {
+    const local = PLAY_ROUNDS.slice(0, 5).map((round) => ({ ...round, src: `/api/play/photos/${round.photo}` }));
+    render(<PlayPage pool={local} onGoIdentify={() => {}} />);
+    expect(screen.getByAltText('The aircraft to identify')).toHaveAttribute('src', expect.stringMatching(/^\/api\//));
+  });
+
+  it('draws the airport skyline as decoration only', () => {
+    render(<PlayPage onGoIdentify={() => {}} />);
+    expect(screen.getByTestId('airport-skyline')).toHaveAttribute('aria-hidden', 'true');
   });
 });

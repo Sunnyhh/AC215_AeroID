@@ -2,13 +2,9 @@ import type { AppRoute } from '../layout/TopBar';
 
 /** The pages that are planned but not built yet. When one is built, give it its own
  *  page component in App.tsx and remove its entry here. */
-export type PlannedRoute = Extract<AppRoute, 'play' | 'gallery' | 'ask'>;
+export type PlannedRoute = Extract<AppRoute, 'gallery' | 'ask'>;
 
 const FEATURES: Record<PlannedRoute, { name: string; about: string }> = {
-  play: {
-    name: 'Beat the model',
-    about: 'Same photo, same question. See whether you or AeroID names the plane correctly.',
-  },
   gallery: {
     name: 'Gallery',
     about: 'Field photos taken by the team, each one labelled by type and registration.',

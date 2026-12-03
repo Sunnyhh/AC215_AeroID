@@ -29,6 +29,7 @@ const TILES: { route: AppRoute; path: string; name: string; about: string; live?
     route: 'play',
     path: '/play',
     name: 'Beat the model',
+    live: true,
     about: 'Same photo, same question. See whether you or AeroID names the plane correctly.',
   },
   {

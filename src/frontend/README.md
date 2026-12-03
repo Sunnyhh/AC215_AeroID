@@ -20,6 +20,7 @@ Built for a single primary user on the default view—someone uploading an aircr
 | Surface | Route / Trigger | Capabilities |
 |---|---|---|
 | **Identify** | `/` | Drag-and-drop / click / clipboard-paste upload (auto-runs immediately; phone-friendly HEIC & >10 MB messaging), 3 CC0 Wikimedia Commons sample photos (zero FGVC images), adjustable **Crop to aircraft** box (movable + 4-corner-resizable, sends untouched original image + normalized `crop_x/y/w/h` coords so future OCR retains full resolution), `final`-driven answer panel, inline *Was this right?* feedback (`POST /api/feedback`), and full-width API-offline banner visible on mobile. |
+| **Play** | `/play` | "Beat the model": five CC0 photos, four choices each, scored against AeroID's recorded answers (`src/data/playRounds.json`). Refresh them with `play-photos/record.py` after deploying a new model. `play-photos/sample_dataset.py` swaps in random dataset photos on this machine only. |
 | **Technical Details** | Top bar `Details` | Toggleable drawer for TF presentations and debugging: active model run, resolution, `request_id`, all 5 pipeline stages with status & latency, raw ViT softmax decimals, formatted JSON payload, and link to `/api/docs`. |
 | **Contribute** | `/contribute` | Full React migration of the `aeroid_2026` labelled photo uploader: shared passcode + contributor selector auth (`Remember me`), multi-photo batch queue (≤30 MB originals), searchable aircraft taxonomy combobox with alias & engine-code matching (`A330-343 → A330-300`, `737-8AS → 737-800`), live registration normalization & known-registration auto-fill, `Copy from row above`, duplicate/mismatch warnings. |
 | **Supported Aircraft** | Top bar `Supported aircraft` | Live `GET /api/catalog` drawer indexing all 197 taxonomy types—separating the 100 recognized by the current ViT from 97 newer/finer types collecting photos for `aeroid_2026` (787, A350, A220, etc.)—with direct links to Contribute. |
@@ -59,6 +60,6 @@ Designed to drop directly into GitHub Actions (Milestone 4 Objectives 3–4):
 cd src/frontend
 npm run typecheck   # tsc --noEmit (strict TypeScript)
 npm run lint        # ESLint 9 + react-hooks rules
-npm test            # Vitest + React Testing Library (8 behavioral tests)
+npm test            # Vitest + React Testing Library (24 tests)
 npm run build       # Production bundle verification
 ```
