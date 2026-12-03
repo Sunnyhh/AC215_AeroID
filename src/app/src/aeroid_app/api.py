@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from aeroid_app import contribute, feedback, taxonomy
+from aeroid_app import contribute, feedback, play, taxonomy
 from aeroid_app.log import log_event
 from aeroid_app.model import (
     family_confidence_threshold,
@@ -85,6 +85,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(contribute.router)
+app.include_router(play.router)
 
 
 def _parse_crop_box(

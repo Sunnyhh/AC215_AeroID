@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchCatalog, fetchHealth } from './api/client';
+import { fetchCatalog, fetchHealth, fetchPlayRounds } from './api/client';
 import type { CatalogResponse, HealthResponse, HistoryItem, PredictResponse } from './api/types';
 import { ContributePage } from './components/contribute/ContributePage';
 import { HangarPage } from './components/hangar/HangarPage';
@@ -12,8 +12,10 @@ import { DetailsDrawer } from './components/drawers/DetailsDrawer';
 import { HistoryDrawer } from './components/drawers/HistoryDrawer';
 import { IdentifyPage } from './components/identify/IdentifyPage';
 import { TopBar, type AppRoute } from './components/layout/TopBar';
+import { PlayPage } from './components/play/PlayPage';
 import { ComingSoonPage } from './components/soon/ComingSoonPage';
 import type { AircraftCard } from './data/cards';
+import { PLAY_ROUNDS, ROUNDS_PER_GAME, type PlayRound } from './data/playRounds';
 import { useHangar } from './hooks/useHangar';
 import { useSessionHistory } from './hooks/useSessionHistory';
 
@@ -50,6 +52,8 @@ export function App() {
   const [activeResult, setActiveResult] = useState<PredictResponse | null>(null);
   const { items: historyItems, addEntry, clearHistory } = useSessionHistory();
   const hangar = useHangar();
+  // Photos for the Play game: null until we know whether this machine has dataset photos.
+  const [playPool, setPlayPool] = useState<PlayRound[] | null>(null);
   // The card earned by the latest identification, so the result page can announce it.
   const [earned, setEarned] = useState<{ requestId: string; card: AircraftCard; isNew: boolean } | null>(null);
 
@@ -105,6 +109,12 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    fetchPlayRounds()
+      .then((local) => setPlayPool(local.length >= ROUNDS_PER_GAME ? local : PLAY_ROUNDS))
+      .catch(() => setPlayPool(PLAY_ROUNDS));
+  }, []);
+
   const handleOpenCatalog = useCallback(() => {
     setCatalogOpen(true);
     if (!catalog && !catalogLoading) {
@@ -156,6 +166,8 @@ export function App() {
             onGoIdentify={() => navigate('identify')}
             onClear={hangar.clear}
           />
+        ) : route === 'play' ? (
+          playPool && <PlayPage pool={playPool} onGoIdentify={() => navigate('identify')} />
         ) : route !== 'identify' ? (
           <ComingSoonPage route={route} onGoIdentify={() => navigate('identify')} />
         ) : (

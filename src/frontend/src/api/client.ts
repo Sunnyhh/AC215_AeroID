@@ -8,6 +8,7 @@ import type {
   PredictResponse,
   RegistrationCheckResponse,
 } from './types';
+import type { PlayRound, StoredRound } from '../data/playRounds';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 
@@ -36,6 +37,16 @@ async function parseJson<T>(response: Response): Promise<T> {
 export async function fetchHealth(): Promise<HealthResponse> {
   const response = await fetch(`${API_BASE}/health`);
   return parseJson<HealthResponse>(response);
+}
+
+/** Dataset photos for the Play game, when this machine has them (see aeroid_app/play.py). */
+export async function fetchPlayRounds(): Promise<PlayRound[]> {
+  const stored = await parseJson<StoredRound[]>(await fetch(`${API_BASE}/play/rounds`));
+  return stored.map((round) => ({
+    ...round,
+    src: `${API_BASE}/play/photos/${round.photo}`,
+    credit: `FGVC-Aircraft dataset, ${round.license}`,
+  }));
 }
 
 export async function fetchCatalog(): Promise<CatalogResponse> {
