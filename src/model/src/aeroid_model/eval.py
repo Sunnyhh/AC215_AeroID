@@ -12,7 +12,6 @@ results are attached to the run's existing W&B entry (found via <run>/wandb.json
 
 import argparse
 import json
-import os
 from pathlib import Path
 
 import timm
@@ -21,8 +20,14 @@ from torch.utils.data import DataLoader
 
 from aeroid_model import gcs
 from aeroid_model.data import eval_transform
-from aeroid_model.train import (default_cache_dir, evaluate, make_dataset, pick_device,
-                                resolve_data_dir, wandb_login)
+from aeroid_model.train import (
+    default_cache_dir,
+    evaluate,
+    make_dataset,
+    pick_device,
+    resolve_data_dir,
+    wandb_login,
+)
 
 
 def resolve_run_dir(run_dir: str, cache_dir: Path) -> Path:
@@ -45,7 +50,7 @@ def confusions(result, classes, top=15):
 def worst_classes(result, classes, top=15):
     accs = [(c / t if t else None, i) for i, (c, t) in
             enumerate(zip(result["per_class_correct"], result["per_class_total"]))]
-    ranked = sorted((a for a in accs if a[0] is not None))[:top]
+    ranked = sorted(a for a in accs if a[0] is not None)[:top]
     return [{"variant": classes[i], "acc": acc, "n": int(result["per_class_total"][i])}
             for acc, i in ranked]
 

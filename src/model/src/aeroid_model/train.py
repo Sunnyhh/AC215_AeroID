@@ -33,8 +33,14 @@ from torch.utils.data import DataLoader, Subset
 from torchvision.datasets import FGVCAircraft
 
 from aeroid_model import gcs
-from aeroid_model.data import (AUGMENTATIONS, EVAL_MODES, BoxCrop, eval_transform, load_boxes,
-                               train_transform)
+from aeroid_model.data import (
+    AUGMENTATIONS,
+    EVAL_MODES,
+    BoxCrop,
+    eval_transform,
+    load_boxes,
+    train_transform,
+)
 
 
 def default_data_dir() -> Path:
