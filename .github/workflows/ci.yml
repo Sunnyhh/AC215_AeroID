@@ -97,3 +97,13 @@ jobs:
         run: uv run --locked ruff check .
       - name: Unit tests with coverage  
         run: uv run --locked --with pytest-cov pytest --cov=pipeline --cov-report=term 
+
+
+
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint (ruff) - training code has no unit tests yet
+        run: uvx ruff check src/model
