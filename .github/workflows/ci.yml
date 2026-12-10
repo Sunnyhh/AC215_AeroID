@@ -80,3 +80,20 @@ jobs:
         run: uv run --locked ruff check .
       - name: Unit tests with coverage  
         run: uv run --locked --with pytest-cov pytest --cov=aeroid_data_pipeline --cov-report=term 
+
+  
+
+  vertex-pipeline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vertex
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run --locked ruff check .
+      - name: Unit tests with coverage  
+        run: uv run --locked --with pytest-cov pytest --cov=pipeline --cov-report=term 
