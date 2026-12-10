@@ -8,9 +8,9 @@ Measured on 2026-12-08 on branch `feature/ms5-ci`.
 |---|---|---|---|
 | Backend API `src/app` (`aeroid_app`) | 171 | **93%** (gate: 70%) | Yes |
 | Frontend `src/frontend` | Vitest suite | not measured | Yes |
-| Data pipeline `src/data_pipeline` | 32 | see below | Not yet |
-| Vertex pipeline `vertex` | 16 | 98% (`pipeline.py`) | Not yet |
-| Model training `src/model` | 0 | none | Lint only (planned) |
+| Data pipeline `src/data_pipeline` | 32 | see below | Yes |
+| Vertex pipeline `vertex` | 16 | 98% (`pipeline.py`) | YES |
+| Model training `src/model` | 0 | none | Lint only  |
 
 ## Backend: functions without full test coverage
 
