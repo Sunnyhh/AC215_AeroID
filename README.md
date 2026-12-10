@@ -412,8 +412,22 @@ npm test
 npm run build
 ```
 
-The backend and frontend run as two parallel CI jobs. The data/model pipeline packages are
-tested separately and are not yet part of CI.
+CI runs six parallel jobs: backend, frontend, system, data-pipeline, vertex-pipeline and model (lint only).
+
+
+
+## Known Issues and Limitations
+
+| Area | Limitation |
+|---|---|
+| Classifier coverage | The ViT knows the 100 FGVC-Aircraft variants (an older dataset). Newer types such as the A350, 787 or A320neo depend on OCR, the registry and the LLM |
+| Training vs serving | The model was trained on bounding-box crops, but the app receives full photos. The eval transform (resize to 439 px, center crop 384 px) can trim the nose and tail of wide side-profile shots, so accuracy on real photos is lower than the 70.9% validation score |
+| Registry | A bundled OpenSky snapshot (`registration_types.json`) that only covers registrations of known types; other registrations are reported as not found |
+| OCR | Reads a registration only when it is visible and legible; small or distant text is often missed |
+| LLM verdict | Needs Vertex AI. It has a 15 s timeout and a 500 calls/day cap; when it is unavailable or unsure, the classifier's answer is used. It must pick from the known-type list, so it can still choose a close but wrong type |
+| CI | Runs in stub mode (no model weights or cloud credentials), so the real model, OCR engine and Gemini calls are not exercised in CI. See [`docs/milestone5/TEST_COVERAGE.md`](docs/milestone5/TEST_COVERAGE.md) |
+| Model training code | `src/model` has no unit tests yet (lint only in CI); training is validated through Vertex AI |
+
 
 ## Data Versioning
 
