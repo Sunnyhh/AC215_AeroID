@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aeroid-app
+  labels:
+    app: aeroid-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aeroid-app
+  template:
+    metadata:
+      labels:
+        app: aeroid-app
+    spec:
+      serviceAccountName: aeroid-app
+      containers:
+        - name: app
+          image: us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:v10
+          ports:
+            - containerPort: 8000
+          env:
+            - name: AEROID_MODEL_URI
+              value: gs://ac215-aeroid-data/runs/vit-s16-384-box-strong-e30
+            - name: AEROID_MANIFEST_URI
+              value: gs://ac215-aeroid-data/processed/manifest.csv
+            - name: AEROID_2026_URI
+              value: gs://ac215-aeroid-data/aeroid_2026
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
