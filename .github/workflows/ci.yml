@@ -64,3 +64,19 @@ jobs:
       - name: Stop the app
         if: always()
         run: docker compose down
+
+
+  data-pipeline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/data_pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run --locked ruff check .
+      - name: Unit tests with coverage  
+        run: uv run --locked --with pytest-cov pytest --cov=aeroid_data_pipeline --cov-report=term 
