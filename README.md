@@ -401,25 +401,62 @@ npm run build
 
 ```
 AC215_AeroID/
-├── .github/workflows/ci.yml  # CI: backend, frontend, system, data-pipeline, vertex-pipeline, model
-├── docker-compose.yml        # app (:8000) + frontend (:3000); ML containers under profiles: [pipeline]
+├── docker-compose.yml        # default: app (:8000) + frontend (:3000); ML under profiles: [pipeline]
+├── .env.example              # optional weight/threshold overrides (none needed by default)
 ├── Makefile                  # make up / build / run / pipeline / train / test-app / check-frontend
-├── .env.example              # optional model and threshold overrides
-├── k8s/                      # GKE Deployment + LoadBalancer Service
-├── vertex/                   # Vertex AI training job and pipeline, with tests
+├── README.md
+├── .github/workflows/ci.yml  # CI: backend, frontend, system, data-pipeline, vertex-pipeline, model
+├── k8s/                      # MS5: GKE Deployment + LoadBalancer Service
+├── vertex/                   # train_job.yaml (MS3 Obj 1), pipeline.py + tests (MS3 Obj 3)
 ├── monitoring/               # Cloud Monitoring alert policy
 ├── docs/
+│   ├── app_wireframe.md      # MS2 app wireframe and request flow
 │   ├── milestone2/           # experiment log, run artifacts, screenshots
-│   ├── milestone3/           # Vertex, Cloud Run and pipeline evidence
-│   ├── milestone4/           # design document (Markdown + PDF), screenshots
+│   ├── milestone3/           # MS3 evidence: screenshots, pipeline_run.json
+│   ├── milestone4/           # Deliverable 1: DESIGN.md, PDF, live screenshots
 │   └── milestone5/           # test coverage report, Kubernetes scaling evidence
-├── notebooks/                # dataset exploration and fine-tuning scratch work
+├── notebooks/
+│   ├── 01_fgvc_aircraft_exploration.ipynb   # dataset exploration and validation
+│   └── 02_vit_finetune.ipynb                # fine-tuning scratch work (now in src/model)
 ├── src/
-│   ├── frontend/             # React + Vite + TypeScript + Tailwind, served by Nginx (:3000)
-│   ├── app/                  # FastAPI backend and pipeline (:8000), 171 tests
-│   ├── data_pipeline/        # ingest, preprocess, dataset versioning
-│   └── model/                # ViT training and evaluation
-└── data/                     # gitignored: archive, raw, processed, runs
+│   ├── frontend/             # container 1: React + Vite + TS + Tailwind + Nginx (:3000)
+│   │   ├── Dockerfile
+│   │   ├── nginx.conf        # SPA fallback + /api/ reverse proxy -> app:8000
+│   │   ├── public/           # favicon
+│   │   └── src/              # Identify, CropCanvas, AnswerPanel, Contribute, Catalog/History/Details drawers
+│   ├── app/                  # container 2: FastAPI backend API (:8000)
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml, uv.lock
+│   │   ├── tests/            # 171 pytest tests: API, pipeline, OCR, LLM, contribute, gallery, ask, play
+│   │   └── src/aeroid_app/
+│   │       ├── api.py        # /, /health, /catalog, /predict, /feedback, CORS, structured logs
+│   │       ├── model.py      # ViT loader (local/GCS), server crop, top-K, family rollup
+│   │       ├── taxonomy.py   # 197-class taxonomy + backend subcode resolver
+│   │       ├── feedback.py   # request_id-linked JSONL verdict store
+│   │       ├── pipeline/     # schemas.py, stages.py (PipelineContext), orchestrator.py (singleton)
+│   │       └── contribute.py # /contribute/* field dataset API
+│   ├── data_pipeline/        # container 3 (pipeline profile): ingest + preprocess + convert-2026
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml, uv.lock
+│   │   └── src/aeroid_data_pipeline/
+│   │       ├── cli.py        # aeroid-data-pipeline {ingest|preprocess|run|convert-2026}
+│   │       ├── gcs.py        # bucket download/upload helpers
+│   │       ├── ingest.py     # verify MD5, extract archive, write INGEST.json
+│   │       ├── preprocess.py # validate labels, crop + resize, manifest, DATASET_VERSION.json
+│   │       └── common.py
+│   └── model/                # container 4 (pipeline profile): training + evaluation (laptop, Docker, Vertex AI)
+│       ├── Dockerfile
+│       ├── pyproject.toml, uv.lock
+│       └── src/aeroid_model/
+│           ├── data.py       # torchvision transforms
+│           ├── eval.py       # aeroid-model-eval: score val + test, write eval.json, attach to W&B
+│           ├── gcs.py        # bucket download/upload helpers
+│           └── train.py      # aeroid-model: ViT fine-tuning, writes metrics + best.pt
+└── data/                     # gitignored
+    ├── archive/              # fgvc-aircraft-2013b.tar.gz
+    ├── raw/                  # extracted dataset + INGEST.json
+    ├── processed/            # resized images, manifest.csv, DATASET_VERSION.json
+    └── runs/                 # one directory per training run
 ```
 
 ## Milestone history
