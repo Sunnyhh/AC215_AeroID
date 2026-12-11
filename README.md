@@ -429,12 +429,18 @@ AC215_AeroID/
 │   │   ├── pyproject.toml, uv.lock
 │   │   ├── tests/            # 171 pytest tests: API, pipeline, OCR, LLM, contribute, gallery, ask, play
 │   │   └── src/aeroid_app/
-│   │       ├── api.py        # /, /health, /catalog, /predict, /feedback, CORS, structured logs
-│   │       ├── model.py      # ViT loader (local/GCS), server crop, top-K, family rollup
-│   │       ├── taxonomy.py   # 197-class taxonomy + backend subcode resolver
-│   │       ├── feedback.py   # request_id-linked JSONL verdict store
-│   │       ├── pipeline/     # schemas.py, stages.py (PipelineContext), orchestrator.py (singleton)
-│   │       └── contribute.py # /contribute/* field dataset API
+│   │       ├── api.py                # FastAPI routes: /health, /predict, /catalog, /feedback; JSON logs
+│   │       ├── model.py              # Loads the ViT (local or GCS) and predicts the top variants
+│   │       ├── ocr.py                # Reads text in the photo and picks out the registration
+│   │       ├── registration_types.py # Registration -> aircraft type, from a bundled OpenSky snapshot
+│   │       ├── llm.py                # Gemini on Vertex AI: final verdict, prompt rules, daily call limit
+│   │       ├── taxonomy.py           # 197-class aircraft taxonomy; maps subcodes (A320-214 -> A320)
+│   │       ├── feedback.py           # Stores user feedback on answers
+│   │       ├── ask.py                # Ask page: answers aircraft questions with the LLM
+│   │       ├── gallery.py            # Gallery page: the team's labelled field photos
+│   │       ├── play.py               # Play page: guess-the-aircraft rounds
+│   │       ├── pipeline/             # The five stages and the orchestrator that runs them
+│   │       └── contribute.py         # Contribute page: upload and label new photos
 │   ├── data_pipeline/        # container 3 (pipeline profile): ingest + preprocess + convert-2026
 │   │   ├── Dockerfile
 │   │   ├── pyproject.toml, uv.lock
