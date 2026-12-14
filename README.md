@@ -340,6 +340,14 @@ Actions. The six jobs run in parallel, and the run fails if any step fails.
 | `vertex-pipeline` | `ruff`, 16 unit tests with coverage |
 | `model` | `ruff` (the training code has no unit tests yet) |
 
+### Continuous deployment
+
+[`.github/workflows/cd.yml`](.github/workflows/cd.yml) deploys every change merged into `main`. After CI
+passes on `main`, it builds the app image (tagged with the commit ID), pushes it to Artifact Registry and
+updates the GKE deployment with a rolling update, so the app stays online. GitHub signs in to Google Cloud
+through Workload Identity Federation as `github-deployer@`, which can only push images and update the
+cluster, and only runs from this repository's `main` branch may use it. No keys are stored.
+
 ### Testing strategy
 
 | Level | What it checks | Where |
