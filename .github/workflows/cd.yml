@@ -1,0 +1,44 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  IMAGE: us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/327757858675/locations/global/workloadIdentityPools/github/providers/github-provider
+          service_account: github-deployer@ac215-aeroid.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push the app image
+        run: |
+          TAG=$(git rev-parse --short HEAD)
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+          docker build -f Dockerfile.cloudrun -t "$IMAGE:$TAG" .
+          docker push "$IMAGE:$TAG"
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: aeroid-cluster
+          location: us-central1
+      - name: Deploy to GKE (rolling update)
+        run: |
+          kubectl set image deployment/aeroid-app app="$IMAGE:$TAG"
+          kubectl rollout status deployment/aeroid-app --timeout=10m
