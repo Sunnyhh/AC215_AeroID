@@ -1,0 +1,5 @@
+Tue Dec 15 12:33:58 PST 2026
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                                       SELECTOR
+aeroid-app   1/1     1            1           5d12h   app          us-central1-docker.pkg.dev/ac215-aeroid/aeroid/app:fdaf260   app=aeroid-app
+NAME                          READY   STATUS    RESTARTS   AGE   IP               NODE                                            NOMINATED NODE   READINESS GATES
+aeroid-app-6949584456-q2gsd   1/1     Running   0          26m   10.104.128.138   gk3-aeroid-cluster-nap-ayjl7lic-06192298-s7hq   <none>           <none>
