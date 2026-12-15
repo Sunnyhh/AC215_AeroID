@@ -286,6 +286,9 @@ flowchart LR
     train --> run["GCS runs/unique-name/ · checkpoint + metrics"]
     run --> eval["Evaluate · T4"]
     eval --> results["eval.json + W&B results"]
+    results --> gate{"Gate · val accuracy ≥ 0.70?"}
+    gate -- yes --> deploy["Roll out to GKE"]
+    gate -- no --> keep["Keep the current model"]
 ```
 
 The pipeline is defined in [`vertex/pipeline.py`](vertex/pipeline.py) and reuses the containers above.
@@ -316,6 +319,50 @@ make vertex-pipeline DATA_PIPELINE_TAG=v2   # submit and wait
 
 See the [data pipeline README](src/data_pipeline/README.md) for GCS commands and cache behaviour.
 
+### Automated retraining and the deployment gate
+
+[`.github/workflows/retrain.yml`](.github/workflows/retrain.yml) retrains the classifier and deploys the
+result only if it is good enough.
+
+| Trigger | When it runs |
+|---|---|
+| Codebase update | A change to `src/model/**`, `src/data_pipeline/**` or `vertex/**` is merged into `main` |
+| New data | Every Monday the workflow compares `raw/INGEST.json` in the bucket with the copy the last retraining used (`retrain/LAST_DATA.json`) and runs only if the data was re-ingested |
+| Manual | "Run workflow" in the Actions tab, with the number of epochs and the threshold as inputs |
+
+Each run:
+
+1. Builds the data and model images from the commit and pushes them to Artifact Registry.
+2. Runs the Vertex AI pipeline above (preprocess, train, evaluate) and waits for it.
+3. The pipeline's last step, the **gate**, reads `eval.json` and writes its decision to
+   `gs://ac215-aeroid-data/runs/<run>/gate.json`.
+4. If the decision is `deploy`, the workflow points the GKE deployment at the new run
+   (`kubectl set env deployment/aeroid-app AEROID_MODEL_URI=...`) with a rolling update, and rolls back
+   if the new pods do not become healthy. If it is `reject`, nothing is deployed and the app keeps
+   serving the current model.
+
+**Metric and threshold**
+
+| | |
+|---|---|
+| Metric | Mean per-class accuracy on the validation split (`splits.val.mean_per_class_acc` in `eval.json`). Per-class, so that common variants cannot hide weak ones |
+| Threshold | **0.70** (`MIN_VAL_ACC` in [`vertex/pipeline.py`](vertex/pipeline.py), override with `--min-val-acc`) |
+| Why 0.70 | The served model (`vit-s16-384-box-strong-e30`) scores 0.709. A new model must be about as good as the one it replaces; the three earlier recipes (0.586, 0.611, 0.650) would all be rejected |
+
+Automatic runs (codebase update and new data) are switched on with the repository variable
+`RETRAIN_ENABLED=true` (Settings → Secrets and variables → Actions → Variables). While it is unset they
+are skipped, so no GPU time is spent unattended; manual runs always work. Automatic runs train for `RETRAIN_EPOCHS` epochs (a repository variable). It defaults to 1 to protect the
+cloud budget, and a 1-epoch model cannot pass the gate, so set it to 30 for automatic runs that can
+replace the served model. The same pipeline can be run by hand:
+
+```bash
+uv run --project vertex --locked python vertex/pipeline.py --epochs 30 --min-val-acc 0.70
+```
+
+`github-deployer@` needs three grants beyond those for continuous deployment: `roles/aiplatform.user` on
+the project, `roles/storage.objectAdmin` and `roles/storage.legacyBucketReader` on the bucket, and
+`roles/iam.serviceAccountUser` on `aeroid-vertex@`.
+
 ### Data versioning
 
 Data never enters git. Instead, the pipeline records which data each artifact came from:
@@ -337,7 +384,7 @@ Actions. The six jobs run in parallel, and the run fails if any step fails.
 | `frontend` | ESLint, 29 Vitest tests, production build (TypeScript + Vite, Node 22) |
 | `system` | Starts the full app with `docker compose up --build --wait`, then checks `/health`, the website on `:3000` and a photo upload through `:3000/api/predict` |
 | `data-pipeline` | `ruff`, 32 unit tests with coverage |
-| `vertex-pipeline` | `ruff`, 16 unit tests with coverage |
+| `vertex-pipeline` | `ruff`, 31 unit tests with coverage, including the deployment gate and the new-data check |
 | `model` | `ruff` (the training code has no unit tests yet) |
 
 ### Continuous deployment
@@ -404,6 +451,8 @@ npm run build
 | Language model | Needs Vertex AI, with a 15-second timeout and a cap of 500 calls per day. When it is unavailable or unsure, the classifier's answer is used. It must choose from the known types, so it can still pick a close but wrong one |
 | CI | Runs in stub mode, so the real model, OCR engine and Gemini calls are not exercised in CI |
 | Training code | `src/model` has no unit tests yet; training is validated through Vertex AI runs |
+| Deployment gate | Scores the FGVC-Aircraft validation split only. It does not yet test on real field photos, where accuracy is lower |
+| Model rollout | A retrained model is rolled out by setting `AEROID_MODEL_URI` on the live deployment. Re-applying `k8s/deployment.yaml` resets it to the run named in that file |
 
 ## Repository layout
 
@@ -414,6 +463,8 @@ AC215_AeroID/
 ├── Makefile                  # make up / build / run / pipeline / train / test-app / check-frontend
 ├── README.md
 ├── .github/workflows/ci.yml  # CI: backend, frontend, system, data-pipeline, vertex-pipeline, model
+├── .github/workflows/cd.yml  # CD: deploy the app to GKE after CI passes on main
+├── .github/workflows/retrain.yml # Retrain on new data or code, deploy only if the gate passes
 ├── k8s/                      # MS5: GKE Deployment + LoadBalancer Service
 ├── vertex/                   # train_job.yaml (MS3 Obj 1), pipeline.py + tests (MS3 Obj 3)
 ├── monitoring/               # Cloud Monitoring alert policy
