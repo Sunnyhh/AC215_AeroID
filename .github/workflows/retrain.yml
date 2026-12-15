@@ -1,0 +1,132 @@
+name: Retrain
+
+# Automated retraining and gated deployment of the classifier.
+#
+# Starts when:
+#   - training, data or pipeline code changes on main (codebase update)
+#   - the weekly check finds that raw/INGEST.json in the bucket changed (new data)
+#   - someone starts it by hand from the Actions tab
+#
+# It builds the data and model images from this commit, runs the Vertex AI
+# pipeline (preprocess -> train -> evaluate -> gate) and waits for it. The new
+# model is rolled out to GKE only if the gate step decided "deploy", that is, its
+# validation mean per-class accuracy reached the threshold. Otherwise the app
+# keeps serving the current model.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/model/**
+      - src/data_pipeline/**
+      - vertex/**
+  schedule:
+    - cron: "0 9 * * 1" # Mondays 09:00 UTC: retrain only if the raw data changed
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Training epochs (30 is the served recipe, 1 is a quick check)
+        default: "30"
+      min_val_acc:
+        description: Gate threshold, validation mean per-class accuracy (0-1)
+        default: "0.70"
+
+permissions:
+  contents: read
+  id-token: write
+
+# One T4 of quota: never run two retrainings at once.
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+env:
+  REPO: us-central1-docker.pkg.dev/ac215-aeroid/aeroid
+  # Automatic runs use the repository variable RETRAIN_EPOCHS. It defaults to 1 to
+  # protect the cloud budget; a 1-epoch model cannot pass the gate, so set it to 30
+  # for automatic runs that can really replace the served model.
+  EPOCHS: ${{ inputs.epochs || vars.RETRAIN_EPOCHS || '1' }}
+  MIN_VAL_ACC: ${{ inputs.min_val_acc || '0.70' }}
+
+jobs:
+  retrain:
+    # Automatic runs (push, weekly) are off unless the repository variable
+    # RETRAIN_ENABLED is "true", so no cloud money is spent unattended.
+    # Manual runs from the Actions tab always work.
+    if: github.event_name == 'workflow_dispatch' || vars.RETRAIN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/327757858675/locations/global/workloadIdentityPools/github/providers/github-provider
+          service_account: github-deployer@ac215-aeroid.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Name this run
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          echo "TAG=$SHA-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          echo "RUN_NAME=retrain-$(date -u +%Y%m%d-%H%M%S)-$SHA" >> "$GITHUB_ENV"
+
+      - name: Build and push the data and model images from this commit
+        run: |
+          gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+          docker build -t "$REPO/data-pipeline:$TAG" src/data_pipeline
+          docker push "$REPO/data-pipeline:$TAG"
+          docker build --build-arg TORCH_EXTRA=cu126 -t "$REPO/model-gpu:$TAG" src/model
+          docker push "$REPO/model-gpu:$TAG"
+
+      - name: Run the Vertex AI pipeline (preprocess, train, evaluate, gate) and wait
+        run: |
+          uv run --project vertex --locked python vertex/pipeline.py \
+            --run-name "$RUN_NAME" \
+            --data-image "$REPO/data-pipeline:$TAG" \
+            --model-image "$REPO/model-gpu:$TAG" \
+            --epochs "$EPOCHS" --min-val-acc "$MIN_VAL_ACC" \
+            --template-path retrain_pipeline.yaml --record-path retrain_run.json \
+            ${{ github.event_name == 'schedule' && '--only-if-new-data' || '' }}
+
+      - name: Read the gate decision
+        id: gate
+        run: |
+          DECISION=$(jq -r '.gate.decision' retrain_run.json)
+          echo "decision=$DECISION" >> "$GITHUB_OUTPUT"
+          echo "run_uri=$(jq -r '.run_uri // empty' retrain_run.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Retraining: $DECISION"
+            echo '```json'
+            jq '{state, run_uri, epochs, gate}' retrain_run.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: google-github-actions/get-gke-credentials@v2
+        if: steps.gate.outputs.decision == 'deploy'
+        with:
+          cluster_name: aeroid-cluster
+          location: us-central1
+
+      - name: Deploy the new model to GKE (only when the gate passed)
+        if: steps.gate.outputs.decision == 'deploy'
+        env:
+          RUN_URI: ${{ steps.gate.outputs.run_uri }}
+        run: |
+          kubectl set env deployment/aeroid-app AEROID_MODEL_URI="$RUN_URI"
+          if ! kubectl rollout status deployment/aeroid-app --timeout=10m; then
+            echo "New model failed to start; going back to the previous one."
+            kubectl rollout undo deployment/aeroid-app
+            exit 1
+          fi
+
+      - name: Keep the current model (gate did not pass)
+        if: steps.gate.outputs.decision != 'deploy'
+        run: echo "Gate decision is '${{ steps.gate.outputs.decision }}'. The served model is unchanged."
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrain-record
+          path: retrain_run.json
+          if-no-files-found: ignore

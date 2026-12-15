@@ -1,0 +1,51 @@
+# Cloud Monitoring alert for the AeroID Cloud Run service.
+# Fires when the /health uptime check fails from more than one probe region
+# for a minute, or when the service returns any 5xx in a 5-minute window.
+#
+# Create:  gcloud monitoring policies create --policy-from-file=monitoring/alert_policy.yaml
+# List:    gcloud monitoring policies list --format="table(displayName,enabled)"
+displayName: AeroID service degraded
+combiner: OR
+enabled: true
+notificationChannels:
+  - projects/ac215-aeroid/notificationChannels/5326822055604595461
+conditions:
+  - displayName: /health uptime check failing
+    conditionThreshold:
+      filter: >-
+        metric.type="monitoring.googleapis.com/uptime_check/check_passed"
+        AND resource.type="uptime_url"
+        AND metric.label.check_id="aeroid-health-kqEtMI1whJA"
+      aggregations:
+        - alignmentPeriod: 300s
+          perSeriesAligner: ALIGN_NEXT_OLDER
+          crossSeriesReducer: REDUCE_COUNT_FALSE
+          groupByFields:
+            - resource.label.project_id
+            - resource.label.host
+      comparison: COMPARISON_GT
+      thresholdValue: 1
+      duration: 60s
+      trigger:
+        count: 1
+  - displayName: Cloud Run 5xx responses
+    conditionThreshold:
+      filter: >-
+        metric.type="run.googleapis.com/request_count"
+        AND resource.type="cloud_run_revision"
+        AND resource.label.service_name="aeroid-app"
+        AND metric.label.response_code_class="5xx"
+      aggregations:
+        - alignmentPeriod: 300s
+          perSeriesAligner: ALIGN_RATE
+          crossSeriesReducer: REDUCE_SUM
+      comparison: COMPARISON_GT
+      thresholdValue: 0
+      duration: 0s
+      trigger:
+        count: 1
+documentation:
+  mimeType: text/markdown
+  content: |
+    AeroID Cloud Run service `aeroid-app` (us-central1) is unhealthy or returning errors.
+    Logs: `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="aeroid-app" AND severity>=WARNING' --limit=20`

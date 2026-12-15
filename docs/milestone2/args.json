@@ -1,0 +1,37 @@
+{
+  "model": "vit_small_patch16_224.augreg_in21k_ft_in1k",
+  "epochs": 30,
+  "batch_size": 32,
+  "lr": 5e-05,
+  "data_dir": "/content/data/processed",
+  "out_dir": "/content/drive/MyDrive/AC215/AeroID/runs",
+  "limit": 0,
+  "freeze_backbone": false,
+  "workers": 2,
+  "seed": 42,
+  "device": "cuda",
+  "torch_version": "2.11.0+cu130",
+  "timm_version": "1.0.30",
+  "dataset_version": "c1448d92e744",
+  "dataset": {
+    "dataset": "fgvc-aircraft-2013b",
+    "version_id": "c1448d92e744",
+    "raw_archive_md5": "d4acdd33327262359767eeaa97a4f732",
+    "raw_archive_verified": true,
+    "preprocessing": {
+      "banner_height": 20,
+      "shortest_side": 320,
+      "jpeg_quality": 90,
+      "pipeline_version": "0.1.0"
+    },
+    "image_count": 10000,
+    "split_counts": {
+      "train": 3334,
+      "val": 3333,
+      "test": 3333
+    },
+    "manifest": "manifest.csv",
+    "manifest_sha256": "93f70cf6451b07ab16aae90e6ff69674d755c15b01a880d9ed1295f6bb7056b4",
+    "created_at": "2026-10-15T03:10:04+00:00"
+  }
+}

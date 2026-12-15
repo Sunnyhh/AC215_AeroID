@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run --locked ruff check src tests
+      - name: Tests with coverage gate (70%)
+        run: uv run --locked --with pytest-cov pytest --cov=aeroid_app --cov-report=term --cov-fail-under=70
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Tests (Vitest)
+        run: npm test
+      - name: Build (TypeScript + Vite)
+        run: npm run build
+
+  system:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the full app (docker compose up --build), wait until healthy
+        run: docker compose up --build -d --wait
+      - name: Backend health
+        run: curl -fsS http://localhost:8000/health
+      - name: Frontend serves the website
+        run: curl -fsS http://localhost:3000/ | grep -qi "<!doctype html>"
+      - name: Frontend reaches the backend through /api
+        run: curl -fsS http://localhost:3000/api/health
+      - name: User flow - upload a photo through the frontend
+        run: |
+          curl -fsS -F "file=@docs/milestone4/assets/cover_blueprint.jpg" http://localhost:3000/api/predict -o predict.json
+          grep -q '"request_id"' predict.json
+          grep -q '"vit"' predict.json
+      - name: Show container logs if a step failed
+        if: failure()
+        run: docker compose logs
+      - name: Stop the app
+        if: always()
+        run: docker compose down
+
+
+  data-pipeline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/data_pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run --locked ruff check .
+      - name: Unit tests with coverage  
+        run: uv run --locked --with pytest-cov pytest --cov=aeroid_data_pipeline --cov-report=term 
+
+  
+
+  vertex-pipeline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vertex
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint (ruff)
+        run: uv run --locked ruff check .
+      - name: Unit tests with coverage  
+        run: uv run --locked --with pytest-cov pytest --cov=pipeline --cov-report=term 
+
+
+
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint (ruff) - training code has no unit tests yet
+        run: uvx ruff check src/model

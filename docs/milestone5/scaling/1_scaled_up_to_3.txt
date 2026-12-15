@@ -1,0 +1,6 @@
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+aeroid-app   3/3     3            3           22h
+NAME                          READY   STATUS    RESTARTS   AGE   IP               NODE                                            NOMINATED NODE   READINESS GATES
+aeroid-app-7d8597fbd8-99vzb   1/1     Running   0          18h   10.104.128.145   gk3-aeroid-cluster-nap-ayjl7lic-10dc2fa3-2w27   <none>           <none>
+aeroid-app-7d8597fbd8-r4kt9   1/1     Running   0          12m   10.104.128.6     gk3-aeroid-cluster-nap-ayjl7lic-8fbcaa34-25c6   <none>           <none>
+aeroid-app-7d8597fbd8-x5s4v   1/1     Running   0          12m   10.104.128.5     gk3-aeroid-cluster-nap-ayjl7lic-8fbcaa34-25c6   <none>           <none>

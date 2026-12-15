@@ -1,0 +1,16 @@
+# Build the training image on Cloud Build (x86, in-region) instead of the laptop.
+#   gcloud builds submit src/model --config src/model/cloudbuild.yaml \
+#     --substitutions _IMAGE=us-central1-docker.pkg.dev/ac215-aeroid/aeroid/model-gpu:v2,_TORCH_EXTRA=cu126
+# Avoids emulating x86 on Apple Silicon and uploading a multi-GB CUDA image from home.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args: ["build", "--build-arg", "TORCH_EXTRA=${_TORCH_EXTRA}", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
+substitutions:
+  _TORCH_EXTRA: cu126
+  _IMAGE: us-central1-docker.pkg.dev/ac215-aeroid/aeroid/model-gpu:dev
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+timeout: 2400s

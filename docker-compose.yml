@@ -1,0 +1,80 @@
+# AeroID full-stack & ML pipeline composition. From the repository root:
+#   docker compose up --build                         # default: backend (:8000) + frontend (:3000)
+#   docker compose --profile pipeline up --build      # ML pipeline: ingest -> preprocess -> smoke-train
+#   EPOCHS=30 LIMIT=0 docker compose --profile pipeline up model
+#
+# The host ./data directory is mounted at /data in backend and ML containers so raw,
+# processed, and trained run artifacts persist on the host and never enter images.
+name: aeroid
+
+services:
+  app:
+    build: ./src/app
+    image: aeroid/app
+    volumes:
+      - ./data:/data
+    environment:
+      AEROID_MODEL_URI: ${AEROID_MODEL_URI:-}
+      AEROID_MANIFEST_URI: ${AEROID_MANIFEST_URI:-}
+      AEROID_2026_URI: ${AEROID_2026_URI:-}
+      AEROID_LOW_CONFIDENCE_THRESHOLD: ${AEROID_LOW_CONFIDENCE_THRESHOLD:-0.35}
+      AEROID_FAMILY_CONFIDENCE_THRESHOLD: ${AEROID_FAMILY_CONFIDENCE_THRESHOLD:-0.50}
+      AEROID_HIGH_CONFIDENCE_THRESHOLD: ${AEROID_HIGH_CONFIDENCE_THRESHOLD:-0.65}
+      AEROID_OCR_PROVIDER: ${AEROID_OCR_PROVIDER:-rapidocr}
+      AEROID_REGISTRY_PROVIDER: ${AEROID_REGISTRY_PROVIDER:-opensky}
+      AEROID_LLM_PROVIDER: ${AEROID_LLM_PROVIDER:-}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build: ./src/frontend
+    image: aeroid/frontend
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+  data-pipeline:
+    profiles: [pipeline]
+    build: ./src/data_pipeline
+    image: aeroid/data-pipeline
+    volumes:
+      - ./data:/data
+    command: ["run", "--workers", "${PIPELINE_WORKERS:-4}"]
+
+  model:
+    profiles: [pipeline]
+    build: ./src/model
+    image: aeroid/model
+    depends_on:
+      data-pipeline:
+        condition: service_completed_successfully
+    volumes:
+      - ./data:/data
+      - hf-cache:/root/.cache/huggingface   # pretrained weights, downloaded once
+    shm_size: 1gb                           # DataLoader workers share tensors via /dev/shm
+    command:
+      - "--epochs"
+      - "${EPOCHS:-1}"
+      - "--limit"
+      - "${LIMIT:-64}"
+      - "--batch-size"
+      - "${BATCH_SIZE:-16}"
+      - "--workers"
+      - "${TRAIN_WORKERS:-2}"
+
+volumes:
+  hf-cache:

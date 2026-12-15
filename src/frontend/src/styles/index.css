@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/* AeroID theme. Every colour and font the app uses is named here once; components
+   refer to them through Tailwind classes such as bg-navy, text-signal or font-display. */
+@theme {
+  --font-sans: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-mono: "B612 Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Light surfaces */
+  --color-canvas: #f2f4f7;
+  --color-surface: #ffffff;
+  --color-subtle: #e4e9ef;
+  --color-rule: #d5dbe3;
+  --color-rule-strong: #a9b4c0;
+
+  /* Text on light surfaces */
+  --color-ink: #0b1b2b;
+  --color-ink-secondary: #2b3a4a;
+  --color-ink-muted: #4a5868;
+
+  /* Links and small interactive accents on light surfaces */
+  --color-accent: #0b4fa8;
+  --color-accent-hover: #08397a;
+  --color-accent-soft: #e6eef9;
+
+  /* Dark surfaces: the top bar, hero and answer card */
+  --color-navy: #0b1b2b;
+  --color-navy-2: #13293f;
+  --color-navy-3: #1d3550;
+  --color-navy-line: #24405c;
+  --color-on-dark: #c9d4e0;
+  --color-on-dark-muted: #a9b8c8;
+
+  /* Signage yellow. Use it as a fill with navy text; never as text on white. */
+  --color-signal: #ffc61a;
+  --color-signal-hover: #ffd24d;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

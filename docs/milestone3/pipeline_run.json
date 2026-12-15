@@ -1,0 +1,18 @@
+{
+  "project": "ac215-aeroid",
+  "region": "us-central1",
+  "data_root": "gs://ac215-aeroid-data",
+  "pipeline_root": "gs://ac215-aeroid-data/pipeline-root",
+  "data_image": "us-central1-docker.pkg.dev/ac215-aeroid/aeroid/data-pipeline:v2",
+  "model_image": "us-central1-docker.pkg.dev/ac215-aeroid/aeroid/model-gpu:v4",
+  "service_account": "aeroid-vertex@ac215-aeroid.iam.gserviceaccount.com",
+  "run_name": "pipeline-demo-20261111-200929-16424bc7",
+  "epochs": 1,
+  "run_uri": "gs://ac215-aeroid-data/runs/pipeline-demo-20261111-200929-16424bc7",
+  "resource_name": "projects/327757858675/locations/us-central1/pipelineJobs/pipeline-demo-20261111-200929-16424bc7",
+  "console_url": "https://console.cloud.google.com/vertex-ai/locations/us-central1/pipelines/runs/pipeline-demo-20261111-200929-16424bc7?project=ac215-aeroid",
+  "submitted_at": "2026-11-11T20:09:33+00:00",
+  "template_sha256": "05f6926790387939c73ecb20907b84d5295353e01bd9554b6b2d4c94d483bf17",
+  "state": "PIPELINE_STATE_SUCCEEDED",
+  "last_checked_at": "2026-11-11T20:25:37+00:00"
+}

@@ -1,0 +1,6 @@
+# Files not uploaded to Cloud Build (gcloud builds submit).
+.venv
+__pycache__
+*.pyc
+.python-version
+.gcloudignore
